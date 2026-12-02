@@ -142,6 +142,14 @@
   @keyframes up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
   .modal-age { color: var(--a); font-weight: 700; margin: 0 0 4px; font-size: 0.9rem; }
   .nowline { color: var(--a); font-weight: 700; }
+  .sheet .cat { border-top: 1px solid var(--rule); }
+  .sheet .cat > summary { padding: 10px 0; font-weight: 700; color: var(--ink); }
+  .sheet .cat label { border-top: 0; padding: 6px 0 6px 4px; }
+  .sheet .it { flex: 1; display: grid; grid-template-columns: 1fr auto; column-gap: 8px; }
+  .sheet .it small { grid-column: 1 / -1; }
+  .sheet .pr { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .sheet .cant { opacity: 0.55; }
+  .sheet .picked { color: var(--a); font-weight: 700; font-size: 0.85rem; }
   .rawbox { white-space: pre-wrap; word-break: break-all; font-size: 0.75rem; background: var(--bg); padding: 8px; border-radius: 6px; max-height: 240px; overflow: auto; }
 </style>
 </head>
@@ -925,7 +933,7 @@
     const focus = normFocus(data.focus);
     const sheet = Array.isArray(data.sheet) ? data.sheet : [];
     const keepFocus = $("liveFocus") && $("liveFocus").value;
-    const keepBuy = new Set([...document.querySelectorAll("#liveOpts .sheet input:checked")].map((x) => x.value));
+    const keepBuy = new Set([...document.querySelectorAll("#liveOpts .sheet .cat input:checked")].map((x) => x.value));
     curFocus = focus;
     let html = "";
     if (focus) {
@@ -933,24 +941,91 @@
       html += `<div style="margin-top:12px"><label for="liveFocus">올해의 초점 <span class="hint">(갈림길에서 고를 때 함께 적용)</span></label>
         <select id="liveFocus">${focus.opts.map((o) => `<option value="${esc(o.key)}"${o.key === sel ? " selected" : ""}>${esc(o.label)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")}</select></div>`;
     }
-    if (sheet.length) {
-      html += `<details class="sheet"><summary>돈 쓰기 (${sheet.length}가지) <span class="hint">· 갈림길에서 고를 때 함께 삽니다</span></summary>${sheet.map((it) => {
-        const can = it.can !== false;
-        return `<label><input type="checkbox" value="${esc(it.id)}"${can ? "" : " disabled"}${can && keepBuy.has(it.id) ? " checked" : ""}>
-          <span>${esc(it.name || it.id)}${typeof it.price_ppp === "number" ? ` · ${esc(money(it.price_ppp))}` : ""}
-          ${it.does ? `<small>${esc(it.does)}</small>` : ""}${!can && it.why ? `<small>살 수 없음: ${esc(it.why)}</small>` : ""}</span></label>`;
-      }).join("")}</details>`;
-    }
+    if (sheet.length) html += sheetHtml(sheet, keepBuy);
     $("liveOpts").innerHTML = html;
+    wireSheet();
     const u = data.usage;
     $("liveUsage").textContent = u && u.used != null
       ? `갈림길마다 1단위 · 이번 달 ${u.used}${typeof u.quota === "number" ? " / " + u.quota : ""} 단위 사용` : "갈림길마다 1단위를 씁니다";
+  }
+  // 돈 쓰기: 이름·설명으로 카테고리를 나눔 (엔진이 category를 주면 그걸 먼저 씀)
+  const SHEET_CATS = [
+    ["배움", /book|school|tutor|course|class|lesson|study|literacy|학원|과외|책|학교|수업|교육|강의|공부|글/i],
+    ["건강", /doctor|clinic|hospital|medic|medicine|vaccin|check|dental|glasses|net|gym|sport|병원|약|검진|치과|안경|모기장|운동|헬스|백신|진료|건강/i],
+    ["일·장사", /tool|shop|stall|business|seed|fertil|livestock|cow|goat|chicken|machine|licen|sewing|도구|가게|장사|씨앗|비료|가축|소 |염소|닭|기계|면허|자격|재봉/i],
+    ["탈것", /bike|bicycle|motor|scooter|\bcar\b|vehicle|자전거|오토바이|스쿠터|자동차|차량/i],
+    ["전자기기", /phone|mobile|computer|laptop|\btv\b|television|radio|internet|휴대폰|핸드폰|스마트폰|전화|컴퓨터|노트북|텔레비전|티비|라디오|인터넷/i],
+    ["집·살림", /house|home|rent|flat|apartment|roof|fridge|stove|furniture|bed|water|toilet|electric|solar|light|집|월세|전세|아파트|지붕|가구|냉장고|세탁기|에어컨|난방|침대|수도|화장실|전기|조명|태양광/i],
+    ["저축·보험", /sav|insur|invest|pension|loan|bank|저축|보험|투자|연금|대출|적금|예금|은행/i],
+    ["가족·관계", /gift|wedding|family|child|baby|parent|friend|dowry|선물|결혼|가족|아이|육아|부모|친구|용돈|혼수/i],
+    ["즐거움", /travel|trip|holiday|vacation|hobby|game|music|art|concert|여행|휴가|취미|게임|음악|공연|그림|놀이/i]
+  ];
+  let sheetShowAll = false;
+  function sheetCat(it) {
+    const c = it.category || it.kind || it.group || it.type;
+    if (typeof c === "string" && c) return c;
+    // 이름으로 먼저, 안 되면 설명으로 (설명의 "공부에 씁니다" 같은 말에 끌려가지 않게)
+    const byName = `${it.id || ""} ${it.name || ""}`;
+    const hit = SHEET_CATS.find(([, re]) => re.test(byName)) || SHEET_CATS.find(([, re]) => re.test(it.does || ""));
+    return hit ? hit[0] : "기타";
+  }
+  function sheetHtml(sheet, keepBuy) {
+    const canN = sheet.filter((it) => it.can !== false).length;
+    const groups = new Map();
+    sheet.forEach((it) => {
+      const can = it.can !== false;
+      if (!can && !sheetShowAll) return;
+      const c = sheetCat(it);
+      if (!groups.has(c)) groups.set(c, []);
+      groups.get(c).push(it);
+    });
+    const order = SHEET_CATS.map(([c]) => c);
+    const cats = [...groups.keys()].sort((a, b) => {
+      const ia = order.indexOf(a), ib = order.indexOf(b);
+      return (ia < 0 ? (a === "기타" ? 99 : 50) : ia) - (ib < 0 ? (b === "기타" ? 99 : 50) : ib);
+    });
+    const price = (it) => (typeof it.price_ppp === "number" ? it.price_ppp : Infinity);
+    const body = cats.map((c) => {
+      const items = groups.get(c).sort((a, b) => (a.can === false) - (b.can === false) || price(a) - price(b));
+      const ok = items.filter((it) => it.can !== false).length;
+      const picked = items.some((it) => keepBuy.has(it.id));
+      return `<details class="cat"${picked ? " open" : ""}><summary>${esc(c)} <span class="hint">${ok}가지${items.length > ok ? ` · 못 사는 것 ${items.length - ok}` : ""}</span></summary>${items.map((it) => {
+        const can = it.can !== false;
+        return `<label class="${can ? "" : "cant"}"><input type="checkbox" value="${esc(it.id)}" data-price="${typeof it.price_ppp === "number" ? it.price_ppp : 0}"${can ? "" : " disabled"}${can && keepBuy.has(it.id) ? " checked" : ""}>
+          <span class="it"><span class="nm">${esc(it.name || it.id)}</span>${typeof it.price_ppp === "number" ? `<span class="pr">${esc(money(it.price_ppp))}</span>` : ""}
+          ${it.does ? `<small>${esc(it.does)}</small>` : ""}${!can && it.why ? `<small>살 수 없음: ${esc(it.why)}</small>` : ""}</span></label>`;
+      }).join("")}</details>`;
+    }).join("");
+    return `<details class="sheet"${keepBuy.size ? " open" : ""}><summary>돈 쓰기 <span class="hint">· 지금 살 수 있는 것 ${canN}가지</span> <span class="picked" id="sheetPicked"></span></summary>
+      <p class="hint" style="margin:6px 0 4px">고른 것은 갈림길에서 고를 때 함께 삽니다.</p>
+      <label class="check" style="border:0;padding:4px 0 8px"><input type="checkbox" id="sheetAll"${sheetShowAll ? " checked" : ""}> 살 수 없는 것도 보기</label>
+      ${body || `<p class="hint">지금 살 수 있는 것이 없습니다.</p>`}</details>`;
+  }
+  function sheetTotal() {
+    const boxes = [...document.querySelectorAll("#liveOpts .sheet .cat input:checked")];
+    const sum = boxes.reduce((t, b) => t + Number(b.dataset.price || 0), 0);
+    const el = $("sheetPicked");
+    if (el) el.textContent = boxes.length ? `· 고름 ${boxes.length}개, ${money(sum)}` : "";
+  }
+  function wireSheet() {
+    const all = $("sheetAll");
+    if (all) all.addEventListener("change", () => {
+      sheetShowAll = all.checked;
+      const keep = new Set([...document.querySelectorAll("#liveOpts .sheet .cat input:checked")].map((x) => x.value));
+      const sheet = live && live.data && Array.isArray(live.data.sheet) ? live.data.sheet : [];
+      const box = document.querySelector("#liveOpts .sheet");
+      box.outerHTML = sheetHtml(sheet, keep);
+      const nb = document.querySelector("#liveOpts .sheet"); if (nb) nb.open = true;
+      wireSheet();
+    });
+    document.querySelectorAll("#liveOpts .sheet .cat input").forEach((b) => b.addEventListener("change", sheetTotal));
+    sheetTotal();
   }
   function extras() {
     const body = {};
     const fs = $("liveFocus");
     if (fs && curFocus && fs.value !== curFocus.now) body.focus = fs.value;
-    const boxes = [...document.querySelectorAll("#liveOpts .sheet input:checked")];
+    const boxes = [...document.querySelectorAll("#liveOpts .sheet .cat input:checked")];
     if (boxes.length) { body.buy = boxes.map((x) => x.value); boxes.forEach((x) => (x.checked = false)); }
     return body;
   }
