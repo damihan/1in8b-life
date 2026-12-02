@@ -285,7 +285,7 @@
       <button id="liveResume" type="button" class="ghost" hidden>이어 살기</button>
       <span class="status" id="liveSetupStatus"></span>
     </div>
-    <p class="hint" style="margin:10px 0 0">한 해가 흐를 때마다 1단위를 씁니다(80세까지 살면 약 80단위). 「다음 갈림길까지 건너뛰기」는 몇 해를 건너도 1단위입니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
+    <p class="hint" style="margin:10px 0 0">다음 갈림길까지의 몇 해를 한 번에 받아 와서 1년씩 흘려 보여 줍니다. 단위는 갈림길마다 1단위만 씁니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
   </section>
   <div id="liveError" class="error" hidden></div>
   <div id="livePlay" hidden>
@@ -294,7 +294,7 @@
     <section class="card" id="liveAct">
       <div class="controls" style="margin-top:0">
         <button type="button" id="livePause">일시정지</button>
-        <button type="button" class="ghost" id="liveSkip">다음 갈림길까지 건너뛰기</button>
+        <button type="button" class="ghost" id="liveSkip">갈림길까지 빨리 감기</button>
       </div>
       <div style="margin-top:12px">
         <label for="liveSpeed">1년이 흐르는 시간</label>
@@ -930,11 +930,11 @@
     let html = "";
     if (focus) {
       const sel = focus.opts.some((o) => o.key === keepFocus) ? keepFocus : focus.now;
-      html += `<div style="margin-top:12px"><label for="liveFocus">올해의 초점 <span class="hint">(다음 해부터 적용)</span></label>
+      html += `<div style="margin-top:12px"><label for="liveFocus">올해의 초점 <span class="hint">(갈림길에서 고를 때 함께 적용)</span></label>
         <select id="liveFocus">${focus.opts.map((o) => `<option value="${esc(o.key)}"${o.key === sel ? " selected" : ""}>${esc(o.label)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")}</select></div>`;
     }
     if (sheet.length) {
-      html += `<details class="sheet"><summary>돈 쓰기 (${sheet.length}가지) <span class="hint">· 고른 것은 다음 해에 삽니다</span></summary>${sheet.map((it) => {
+      html += `<details class="sheet"><summary>돈 쓰기 (${sheet.length}가지) <span class="hint">· 갈림길에서 고를 때 함께 삽니다</span></summary>${sheet.map((it) => {
         const can = it.can !== false;
         return `<label><input type="checkbox" value="${esc(it.id)}"${can ? "" : " disabled"}${can && keepBuy.has(it.id) ? " checked" : ""}>
           <span>${esc(it.name || it.id)}${typeof it.price_ppp === "number" ? ` · ${esc(money(it.price_ppp))}` : ""}
@@ -944,7 +944,7 @@
     $("liveOpts").innerHTML = html;
     const u = data.usage;
     $("liveUsage").textContent = u && u.used != null
-      ? `한 해에 1단위 · 이번 달 ${u.used}${typeof u.quota === "number" ? " / " + u.quota : ""} 단위 사용` : "한 해에 1단위를 씁니다";
+      ? `갈림길마다 1단위 · 이번 달 ${u.used}${typeof u.quota === "number" ? " / " + u.quota : ""} 단위 사용` : "갈림길마다 1단위를 씁니다";
   }
   function extras() {
     const body = {};
@@ -956,14 +956,16 @@
   }
 
   // 흐름 제어
-  const run = { paused: false, gen: 0, skipNext: false, looping: false, fast: false };
+  const run = { paused: false, gen: 0, looping: false, fast: false };
   function setStatus(t) { $("liveStatus").textContent = t || ""; }
   async function pace(ms, gen) {
-    let left = ms;
+    let left = ms, t0 = performance.now();
     while (left > 0) {
       if (gen !== run.gen) return false;
-      await wait(100);
-      if (!run.paused) left -= 100 * (run.fast ? 6 : 1);
+      await wait(run.fast ? 20 : 100);
+      const t1 = performance.now();
+      if (!run.paused) left -= (t1 - t0) * (run.fast ? 10 : 1);
+      t0 = t1;
     }
     return gen === run.gen;
   }
@@ -1003,6 +1005,8 @@
   async function present(data, gen) {
     const events = Array.isArray(data.events) ? data.events.filter((e) => Array.isArray(e) && typeof e[1] === "string") : [];
     if (!(await playEvents(events, gen))) return false;
+    run.fast = false;
+    $("liveSkip").disabled = false;
     if (data.state) { renderStat(data.state); live.prev = data.state; }
     live.data = data;
     if (data.ended || !data.token) { await showEnd(data); return false; }
@@ -1021,17 +1025,13 @@
         if (live.data && live.data.decision) { openModal(live.data.decision); return; }
         while (run.paused && gen === run.gen) await wait(150);
         if (gen !== run.gen) return;
-        const skip = run.skipNext;
-        setStatus(skip ? "다음 갈림길까지 가는 중…" : "");
+        setStatus("다음 갈림길까지 살아 보는 중…");
         let data;
-        try { data = await request({ token: live.token, until: skip ? "decision" : "year", ...extras() }); }
-        catch (e) { liveError(e.message); pause(true); run.skipNext = false; $("liveSkip").disabled = false; continue; }
+        try { data = await request({ token: live.token, ...extras() }); }
+        catch (e) { liveError(e.message); pause(true); continue; }
         liveErr.hidden = true;
-        run.fast = skip;
         setStatus("");
         const ok = await present(data, gen);
-        run.fast = false; run.skipNext = false;
-        $("liveSkip").disabled = false;
         if (!ok) return;
       }
     } finally {
@@ -1047,10 +1047,9 @@
     if (!run.paused) { liveErr.hidden = true; loop(); }
   });
   $("liveSkip").addEventListener("click", () => {
-    run.skipNext = true; run.fast = true;
+    run.fast = true;
     $("liveSkip").disabled = true;
     if (run.paused) pause(false);
-    loop();
   });
 
   // 갈림길 모달
@@ -1078,7 +1077,7 @@
     const gen = run.gen;
     let data;
     try {
-      data = await request({ token: live.token, choose: key, until: "year", ...extras() });
+      data = await request({ token: live.token, choose: key, ...extras() });
     } catch (e) {
       btns.forEach((b) => (b.disabled = false));
       $("liveQMore").insertAdjacentHTML("beforeend", `<p class="error">${esc(e.message)}</p>`);
@@ -1114,7 +1113,7 @@
       await catalog("jobs");
       const data = await request(body);
       const saved = store.get();
-      run.gen++; run.looping = false; run.skipNext = false; run.fast = false; pause(false);
+      run.gen++; run.looping = false; run.fast = false; pause(false);
       closeModal();
       live = { token: null, started: body.token && saved ? saved.started : Date.now(), prev: null, data: null };
       liveLog.innerHTML = ""; logLi = null; logAge = null; liveEnd.innerHTML = "";
