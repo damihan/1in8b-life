@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1in8b 삶 시뮬레이션</title>
+<style>
+  :root {
+    --bg: #F4F6F5; --card: #FFFFFF; --ink: #15212A; --ink2: #4D5B62; --ink3: #7A878C;
+    --rule: #D9E0DD; --a: #0F6E68; --b: #B4415E; --err-bg: #FDECEF; --err: #8C1D3C;
+    --track: #E8EDEB;
+    --e1: #D5E5E2; --e2: #A6CBC5; --e3: #6FA9A1; --e4: #3D847C; --e5: #1C5F58; --e6: #0B3D39;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0E1417; --card: #161E22; --ink: #E2E9E7; --ink2: #A6B3B0; --ink3: #7F8D8A;
+      --rule: #2B383D; --a: #4CC0AF; --b: #E9789A; --err-bg: #3A1620; --err: #F4A3B7;
+      --track: #222D31;
+      --e1: #1D3A37; --e2: #285650; --e3: #33736B; --e4: #4C9A90; --e5: #77C0B5; --e6: #B4E2DA;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.65 "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    word-break: keep-all; overflow-wrap: break-word;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--ink2); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 6px; }
+  .hint { font-weight: 400; color: var(--ink3); font-size: 0.85rem; }
+  input, select, button { font: inherit; color: inherit; }
+  input, select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px;
+    background: var(--bg);
+  }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--a); outline-offset: 1px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr 150px; gap: 12px; margin-top: 14px; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+  .actions { margin-top: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button {
+    background: var(--a); color: #fff; border: 0; border-radius: 8px; padding: 11px 22px;
+    font-weight: 700; cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) { button { color: #08201D; } }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  .status { color: var(--ink2); font-size: 0.92rem; }
+  .error {
+    background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 12px 14px;
+    margin-top: 14px; white-space: pre-wrap;
+  }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.95rem; margin-bottom: 4px; }
+  h2 { font-size: 1.15rem; margin: 0 0 6px; }
+  .say { margin: 0 0 12px; color: var(--ink); }
+  .say p { margin: 0 0 4px; }
+  .sexblock { margin-top: 12px; }
+  .sexblock h3 { font-size: 0.9rem; color: var(--ink2); margin: 0 0 6px; font-weight: 600; }
+  .bar { display: grid; grid-template-columns: 110px 1fr 70px; align-items: center; gap: 10px; margin: 4px 0; font-size: 0.92rem; }
+  .bar .name { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .track { background: var(--track); border-radius: 4px; height: 16px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 4px; }
+  .bar .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .stack { display: flex; height: 18px; border-radius: 4px; overflow: hidden; background: var(--track); }
+  .stack span { height: 100%; }
+  .elegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.85rem; color: var(--ink2); margin-top: 10px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .note { color: var(--ink2); font-size: 0.9rem; border-top: 1px solid var(--rule); padding-top: 14px; margin-top: 8px; }
+  .na { color: var(--ink3); font-weight: 400; }
+  .tabs { display: flex; gap: 6px; margin: 0 0 12px; border-bottom: 1px solid var(--rule); }
+  .tab {
+    background: transparent; color: var(--ink2); border: 0; border-bottom: 3px solid transparent;
+    border-radius: 0; padding: 10px 14px; font-weight: 700; cursor: pointer;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--a); }
+  @media (prefers-color-scheme: dark) { .tab { color: var(--ink2); } .tab[aria-selected="true"] { color: var(--ink); } }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+  @media (max-width: 640px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin-top: 8px; font-size: 0.9rem; color: var(--ink2); }
+  .check input { width: auto; }
+  .who h2 { font-size: 1.35rem; margin-bottom: 2px; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+  .fact { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+  .fact b { display: block; font-size: 0.8rem; color: var(--ink3); font-weight: 600; }
+  .fact span { font-size: 1rem; }
+  .usage { color: var(--ink3); font-size: 0.85rem; margin-top: 12px; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 56px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .timeline li:last-child { border-bottom: 0; }
+  .age { font-weight: 700; color: var(--a); font-variant-numeric: tabular-nums; }
+  .lines p { margin: 0 0 4px; }
+  .src { display: block; color: var(--ink3); font-size: 0.8rem; margin-top: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>1in8b 삶 시뮬레이션</h1>
+  <p class="sub">1in8b Engine이 시뮬레이션한 삶으로, 두 나라를 견주거나 한 사람의 삶을 처음부터 끝까지 따라가 봅니다.</p>
+
+  <section class="card">
+    <label for="key">API 키 <span class="hint">(k8b_로 시작 · 이 페이지가 열려 있는 동안만 쓰고 저장하지 않습니다)</span></label>
+    <input id="key" type="password" placeholder="k8b_..." autocomplete="off" spellcheck="false">
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-compare" aria-selected="true" aria-controls="panel-compare">두 나라 비교</button>
+    <button class="tab" role="tab" id="tab-life" aria-selected="false" aria-controls="panel-life">한 사람의 삶</button>
+  </div>
+
+  <div id="panel-compare" role="tabpanel" aria-labelledby="tab-compare">
+  <section class="card">
+    <div class="row" style="margin-top:0">
+      <div>
+        <label for="countryA"><span class="dot" style="background:var(--a)"></span>첫 번째 나라</label>
+        <select id="countryA" disabled><option>목록 불러오는 중…</option></select>
+      </div>
+      <div>
+        <label for="countryB"><span class="dot" style="background:var(--b)"></span>두 번째 나라</label>
+        <select id="countryB" disabled><option>목록 불러오는 중…</option></select>
+      </div>
+      <div>
+        <label for="year">태어난 해 <span class="hint">(선택)</span></label>
+        <input id="year" type="number" min="1950" max="2025" step="1" placeholder="오늘의 세계">
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="go" type="button" disabled>비교하기</button>
+      <span class="status" id="status"></span>
+    </div>
+    <div id="error" class="error" hidden></div>
+  </section>
+
+  <div id="results"></div>
+  </div>
+
+  <div id="panel-life" role="tabpanel" aria-labelledby="tab-life" hidden>
+  <section class="card">
+    <div class="grid3" style="margin-top:0">
+      <div>
+        <label for="lifeCountry">나라</label>
+        <select id="lifeCountry" disabled><option>목록 불러오는 중…</option></select>
+      </div>
+      <div>
+        <label for="lifeYear">태어난 해 <span class="hint">(선택)</span></label>
+        <input id="lifeYear" type="number" min="1950" max="2025" step="1" placeholder="오늘의 세계">
+        <label class="check"><input id="lifeFuture" type="checkbox"> 앞으로의 세계에서</label>
+      </div>
+      <div>
+        <label for="lifeSex">성별</label>
+        <select id="lifeSex">
+          <option value="">무작위</option><option value="female">여성</option><option value="male">남성</option>
+        </select>
+      </div>
+      <div>
+        <label for="lifeFifth">집안 형편 <span class="hint">(그 나라 안에서)</span></label>
+        <select id="lifeFifth">
+          <option value="">무작위</option>
+          <option value="1">가장 가난한 20%</option><option value="2">아래에서 두 번째</option>
+          <option value="3">가운데</option><option value="4">위에서 두 번째</option>
+          <option value="5">가장 넉넉한 20%</option>
+        </select>
+      </div>
+      <div>
+        <label for="lifePlace">태어난 곳</label>
+        <select id="lifePlace">
+          <option value="">무작위</option><option value="town">도시</option><option value="village">시골</option>
+        </select>
+      </div>
+      <div>
+        <label for="lifeSeed">시드 <span class="hint">(같은 삶 다시 보기)</span></label>
+        <input id="lifeSeed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="비우면 새 삶">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="lifeGo" type="button" disabled>태어나기</button>
+      <span class="status" id="lifeStatus"></span>
+    </div>
+    <div id="lifeError" class="error" hidden></div>
+  </section>
+
+  <div id="lifeResults"></div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const API = "https://1in8b.life/api/v1";
+  const $ = (id) => document.getElementById(id);
+  const selA = $("countryA"), selB = $("countryB"), yearEl = $("year"), keyEl = $("key");
+  const goBtn = $("go"), statusEl = $("status"), errorEl = $("error"), resultsEl = $("results");
+  const names = {};
+
+  const EDU_LABELS = {
+    none: "학교를 다니지 않음", no_schooling: "학교를 다니지 않음", no_school: "학교를 다니지 않음",
+    some_primary: "초등학교 중퇴", primary: "초등학교", lower_secondary: "중학교",
+    secondary: "중·고등학교", upper_secondary: "고등학교", post_secondary: "고교 졸업 후 과정",
+    vocational: "직업 교육", tertiary: "대학 이상", college: "전문대·대학", university: "대학",
+    bachelor: "대학", master: "석사", masters: "석사", postgraduate: "대학원", graduate: "대학원",
+    doctorate: "박사", phd: "박사"
+  };
+  const EDU_ORDER = ["none","no_schooling","no_school","some_primary","primary","lower_secondary","secondary",
+    "upper_secondary","vocational","post_secondary","college","tertiary","university","bachelor",
+    "graduate","postgraduate","master","masters","doctorate","phd"];
+  const EDU_COLORS = ["var(--e1)","var(--e2)","var(--e3)","var(--e4)","var(--e5)","var(--e6)"];
+
+  function showError(msg) { errorEl.textContent = msg; errorEl.hidden = false; }
+  function clearError() { errorEl.hidden = true; errorEl.textContent = ""; }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+  function num(v) {
+    if (typeof v === "number" && isFinite(v)) return v;
+    if (v && typeof v === "object" && typeof v.mean === "number") return v.mean;
+    return null;
+  }
+
+  // 1) 나라 목록
+  fetch(API + "/countries")
+    .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (!ok || !Array.isArray(d.countries)) throw new Error(d && d.error ? d.error : "나라 목록을 받지 못했습니다.");
+      const list = d.countries
+        .map((c) => ({ iso3: c.iso3, ko: (c.name && (c.name.ko || c.name.en)) || c.iso3 }))
+        .sort((x, y) => x.ko.localeCompare(y.ko, "ko"));
+      [selA, selB, $("lifeCountry")].forEach((sel) => {
+        sel.innerHTML = "";
+        list.forEach((c) => {
+          names[c.iso3] = c.ko;
+          const o = document.createElement("option");
+          o.value = c.iso3; o.textContent = c.ko;
+          sel.appendChild(o);
+        });
+        sel.disabled = false;
+      });
+      if (names.KOR) selA.value = "KOR";
+      if (names.NGA) selB.value = "NGA";
+      if (names.KOR) $("lifeCountry").value = "KOR";
+      goBtn.disabled = false;
+      $("lifeGo").disabled = false;
+    })
+    .catch((e) => {
+      showError("나라 목록을 불러오지 못했습니다: " + e.message);
+      $("lifeError").textContent = "나라 목록을 불러오지 못했습니다: " + e.message;
+      $("lifeError").hidden = false;
+    });
+
+  // 2) 비교
+  async function simulate(iso3, year, key) {
+    let url = API + "/simulate?country=" + encodeURIComponent(iso3) + "&n=15";
+    if (year) url += "&year=" + year;
+    let res, data;
+    try {
+      res = await fetch(url, { headers: { Authorization: "Bearer " + key } });
+    } catch (e) {
+      throw new Error((names[iso3] || iso3) + ": 서버에 연결하지 못했습니다 (" + e.message + ")");
+    }
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok || !data || data.error) {
+      const msg = data && data.error ? data.error : "HTTP " + res.status;
+      throw new Error((names[iso3] || iso3) + ": " + msg);
+    }
+    return data;
+  }
+
+  goBtn.addEventListener("click", async () => {
+    clearError();
+    const key = keyEl.value.trim();
+    if (!key.startsWith("k8b_")) { showError("API 키는 k8b_로 시작해야 합니다."); keyEl.focus(); return; }
+    let year = yearEl.value.trim();
+    if (year) {
+      const y = Number(year);
+      if (!Number.isInteger(y) || y < 1950 || y > 2025) { showError("태어난 해는 1950에서 2025 사이로 넣어 주세요."); yearEl.focus(); return; }
+      year = String(y);
+    }
+    const a = selA.value, b = selB.value;
+    if (a === b) { showError("서로 다른 두 나라를 골라 주세요."); return; }
+
+    goBtn.disabled = true;
+    statusEl.textContent = "시뮬레이션하는 중…";
+    resultsEl.innerHTML = "";
+    try {
+      const [da, db] = await Promise.all([simulate(a, year, key), simulate(b, year, key)]);
+      render({ iso: a, name: names[a], d: da }, { iso: b, name: names[b], d: db }, year);
+      statusEl.textContent = "";
+    } catch (e) {
+      showError(e.message);
+      statusEl.textContent = "";
+    } finally {
+      goBtn.disabled = false;
+    }
+  });
+
+  // 3) 그리기
+  const SEXES = [["female", "여성"], ["male", "남성"]];
+  const pct = (v) => Math.round(v * 100) + "%";
+
+  function bar(name, value, max, color, fmt) {
+    if (value == null) {
+      return `<div class="bar"><span class="name">${esc(name)}</span><div class="track"></div><span class="val na">자료 없음</span></div>`;
+    }
+    const w = Math.max(0, Math.min(100, (value / max) * 100));
+    return `<div class="bar"><span class="name">${esc(name)}</span>
+      <div class="track"><div class="fill" style="width:${w}%;background:${color}"></div></div>
+      <span class="val">${esc(fmt(value))}</span></div>`;
+  }
+
+  function sentence(sexKo, A, B, va, vb, fmt, phrase, diffFmt, more) {
+    if (va == null || vb == null) return `<p>${esc(sexKo)}: 한쪽 나라의 자료가 없어 견주지 못했습니다.</p>`;
+    let tail = "";
+    const diff = va - vb;
+    if (Math.abs(diff) < 1e-9) tail = " 두 나라가 같습니다.";
+    else tail = ` ${esc(diff > 0 ? A : B)} 쪽이 ${esc(diffFmt(Math.abs(diff)))} ${esc(more)}.`;
+    return `<p>${esc(A)} ${esc(sexKo)}은 ${esc(fmt(va))}, ${esc(B)} ${esc(sexKo)}은 ${esc(fmt(vb))}${esc(phrase)}.${tail}</p>`;
+  }
+
+  function metricCard(title, A, B, getter, opts) {
+    const vals = [];
+    SEXES.forEach(([s]) => { vals.push(getter(A.d[s]), getter(B.d[s])); });
+    const max = opts.max || Math.max(1, ...vals.filter((v) => v != null)) * 1.15;
+    let say = "", blocks = "";
+    SEXES.forEach(([s, ko]) => {
+      const va = getter(A.d[s]), vb = getter(B.d[s]);
+      say += sentence(ko, A.name, B.name, va, vb, opts.fmt, opts.phrase, opts.diffFmt, opts.more);
+      blocks += `<div class="sexblock"><h3>${ko}</h3>
+        ${bar(A.name, va, max, "var(--a)", opts.fmt)}
+        ${bar(B.name, vb, max, "var(--b)", opts.fmt)}</div>`;
+    });
+    return `<section class="card"><h2>${esc(title)}</h2><div class="say">${say}</div>${blocks}</section>`;
+  }
+
+  function eduShares(side) {
+    const e = side && side.at_40 && side.at_40.education;
+    if (!e || typeof e !== "object") return null;
+    const out = {};
+    for (const [k, v] of Object.entries(e)) { const n = num(v); if (n != null) out[k] = n; }
+    return Object.keys(out).length ? out : null;
+  }
+
+  function eduCard(A, B) {
+    const keys = new Set();
+    [A, B].forEach((c) => SEXES.forEach(([s]) => { const e = eduShares(c.d[s]); if (e) Object.keys(e).forEach((k) => keys.add(k)); }));
+    const ordered = [...keys].sort((x, y) => {
+      const ix = EDU_ORDER.indexOf(x), iy = EDU_ORDER.indexOf(y);
+      return (ix < 0 ? 999 : ix) - (iy < 0 ? 999 : iy) || x.localeCompare(y);
+    });
+    const label = (k) => EDU_LABELS[k] || k.replace(/_/g, " ");
+    const color = (i) => EDU_COLORS[Math.min(EDU_COLORS.length - 1, Math.round(i * (EDU_COLORS.length - 1) / Math.max(1, ordered.length - 1)))];
+
+    let say = "", blocks = "";
+    SEXES.forEach(([s, ko]) => {
+      let rows = "";
+      [[A, "var(--a)"], [B, "var(--b)"]].forEach(([c, dotc]) => {
+        const e = eduShares(c.d[s]);
+        if (!e) {
+          rows += `<div class="bar"><span class="name">${esc(c.name)}</span><div class="stack"></div><span class="val na">자료 없음</span></div>`;
+          return;
+        }
+        const total = Object.values(e).reduce((t, v) => t + v, 0) || 1;
+        const segs = ordered.map((k, i) => e[k] ? `<span title="${esc(label(k))} ${pct(e[k])}" style="width:${(e[k] / total) * 100}%;background:${color(i)}"></span>` : "").join("");
+        const top = Object.entries(e).sort((x, y) => y[1] - x[1])[0];
+        rows += `<div class="bar"><span class="name"><span class="dot" style="background:${dotc}"></span>${esc(c.name)}</span>
+          <div class="stack">${segs}</div><span class="val">${esc(pct(top[1]))}</span></div>`;
+        say += `<p>${esc(c.name)} ${esc(ko)}의 40세 학력은 「${esc(label(top[0]))}」 쪽이 가장 많았습니다(${esc(pct(top[1]))}).</p>`;
+      });
+      blocks += `<div class="sexblock"><h3>${ko}</h3>${rows}</div>`;
+    });
+    const leg = ordered.map((k, i) => `<span><span class="sw" style="background:${color(i)}"></span>${esc(label(k))}</span>`).join("");
+    return `<section class="card"><h2>40세의 학력</h2><div class="say">${say || "<p>학력 자료가 없습니다.</p>"}</div>
+      ${blocks}<div class="elegend">${leg}</div>
+      <p class="hint" style="margin:8px 0 0">오른쪽 숫자는 가장 많은 학력의 비율입니다. 막대 위에 마우스를 올리면 칸마다 비율이 보입니다.</p></section>`;
+  }
+
+  function render(A, B, year) {
+    const when = year ? `${year}년에 태어난` : "오늘의 세계에서 태어난";
+    const years = (v) => v.toFixed(1) + "세";
+    let html = `<section class="card"><div class="legend">
+        <span><span class="dot" style="background:var(--a)"></span>${esc(A.name)}</span>
+        <span><span class="dot" style="background:var(--b)"></span>${esc(B.name)}</span></div>
+        <p class="say" style="margin:6px 0 0">${esc(when)} 사람들을 나라마다 여성 15명, 남성 15명씩 시뮬레이션했습니다.</p></section>`;
+
+    html += metricCard("평균 수명", A, B, (x) => num(x && x.age_at_death && x.age_at_death.mean),
+      { max: 100, fmt: years, phrase: "까지 살았습니다", diffFmt: (d) => d.toFixed(1) + "년", more: "더 오래 살았습니다" });
+    html += metricCard("65세까지 산 비율", A, B, (x) => num(x && x.survival && x.survival["65"]),
+      { max: 1, fmt: pct, phrase: "가 65세를 맞았습니다", diffFmt: (d) => Math.round(d * 100) + "%p", more: "더 높습니다" });
+    html += metricCard("46세까지 둔 아이 수 (평균)", A, B, (x) => num(x && x.children_by_46),
+      { fmt: (v) => v.toFixed(1) + "명", phrase: "의 아이를 두었습니다", diffFmt: (d) => d.toFixed(1) + "명", more: "더 많습니다" });
+    html += metricCard("40세에 일하는 비율", A, B, (x) => num(x && x.at_40 && x.at_40.working),
+      { max: 1, fmt: pct, phrase: "가 40세에 일하고 있었습니다", diffFmt: (d) => Math.round(d * 100) + "%p", more: "더 높습니다" });
+    html += eduCard(A, B);
+
+    html += `<p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 성별마다 15명이라 숫자는 대략적입니다.</p>`;
+    resultsEl.innerHTML = html;
+  }
+
+  // 4) 탭
+  const tabs = [["tab-compare", "panel-compare"], ["tab-life", "panel-life"]];
+  tabs.forEach(([t]) => $(t).addEventListener("click", () => {
+    tabs.forEach(([t2, p2]) => {
+      const on = t2 === t;
+      $(t2).setAttribute("aria-selected", on ? "true" : "false");
+      $(p2).hidden = !on;
+    });
+  }));
+
+  // 5) 한 사람의 삶
+  const lifeErr = $("lifeError"), lifeStatus = $("lifeStatus"), lifeGo = $("lifeGo"), lifeOut = $("lifeResults");
+  const lifeYear = $("lifeYear"), lifeFuture = $("lifeFuture");
+  const catalogs = {};
+  lifeFuture.addEventListener("change", () => {
+    lifeYear.disabled = lifeFuture.checked;
+    if (lifeFuture.checked) lifeYear.value = "";
+  });
+
+  async function catalog(kind) {
+    if (catalogs[kind]) return catalogs[kind];
+    const map = {};
+    try {
+      const d = await (await fetch(API + "/" + kind)).json();
+      const items = d[kind];
+      if (Array.isArray(items)) items.forEach((x) => { map[x.id] = x.label && (x.label.ko || x.label.en); });
+      else if (items && typeof items === "object") Object.entries(items).forEach(([id, x]) => { map[id] = x.label && (x.label.ko || x.label.en); });
+    } catch (e) { /* 이름 목록이 없으면 코드를 그대로 보여 줌 */ }
+    return (catalogs[kind] = map);
+  }
+
+  function lifeError(msg) { lifeErr.textContent = msg; lifeErr.hidden = false; }
+
+  lifeGo.addEventListener("click", async () => {
+    lifeErr.hidden = true;
+    const key = keyEl.value.trim();
+    if (!key.startsWith("k8b_")) { lifeError("API 키는 k8b_로 시작해야 합니다."); keyEl.focus(); return; }
+    const p = new URLSearchParams({ country: $("lifeCountry").value, n: "1", record: "1", lang: "ko" });
+    if (lifeFuture.checked) p.set("future", "1");
+    else if (lifeYear.value.trim()) {
+      const y = Number(lifeYear.value);
+      if (!Number.isInteger(y) || y < 1950 || y > 2025) { lifeError("태어난 해는 1950에서 2025 사이로 넣어 주세요."); lifeYear.focus(); return; }
+      p.set("year", String(y));
+    }
+    ["Sex", "Fifth", "Place"].forEach((k) => { const v = $("life" + k).value; if (v) p.set(k.toLowerCase(), v); });
+    const seed = $("lifeSeed").value.trim();
+    if (seed) {
+      const s = Number(seed);
+      if (!Number.isInteger(s) || s < 0 || s > 4294967295) { lifeError("시드는 0 이상의 정수로 넣어 주세요."); return; }
+      p.set("seed", String(s));
+    }
+
+    lifeGo.disabled = true;
+    lifeStatus.textContent = "한 사람의 삶을 시뮬레이션하는 중…";
+    lifeOut.innerHTML = "";
+    try {
+      let res, data;
+      try { res = await fetch(API + "/life?" + p.toString(), { headers: { Authorization: "Bearer " + key } }); }
+      catch (e) { throw new Error("서버에 연결하지 못했습니다 (" + e.message + ")"); }
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok || !data || data.error) throw new Error(data && data.error ? data.error : "HTTP " + res.status);
+      const life = data.lives && data.lives[0];
+      if (!life) throw new Error("답에 삶이 없습니다.");
+      const [causes, jobs] = await Promise.all([catalog("causes"), catalog("jobs")]);
+      renderLife(life, data.usage, causes, jobs);
+      lifeGo.textContent = "다른 삶 하나 더";
+    } catch (e) {
+      lifeError(e.message);
+    } finally {
+      lifeStatus.textContent = "";
+      lifeGo.disabled = false;
+    }
+  });
+
+  function renderLife(L, usage, causes, jobs) {
+    const cname = (iso) => names[iso] || iso || "";
+    const sexKo = L.sex === "F" || L.sex === "female" ? "여성" : L.sex === "M" || L.sex === "male" ? "남성" : "";
+    const alive = L.age_at_death == null;
+    const fam = L.family_at_birth || {};
+    const facts = [];
+    const add = (k, v) => { if (v !== undefined && v !== null && v !== "") facts.push([k, v]); };
+
+    add("태어남", [L.born_year ? L.born_year + "년" : "", cname(L.country), L.born_in_city === true ? "도시" : L.born_in_city === false ? "시골" : ""].filter(Boolean).join(" · "));
+    if (fam.family_fifth) add("집안 형편", ["가장 가난한 20%", "아래에서 두 번째", "가운데", "위에서 두 번째", "가장 넉넉한 20%"][fam.family_fifth - 1]);
+    add("학력", L.education ? (EDU_LABELS[L.education] || L.education) : null);
+    if (Array.isArray(L.jobs)) {
+      add("일", L.jobs.length
+        ? L.jobs.map((j) => `${jobs[j.id] || j.id} (${j.from}~${j.to == null ? "" : j.to}세)`).join(", ")
+        : "일한 적 없음");
+    }
+    if (L.first_partner_age != null) add("처음 짝을 만난 나이", L.first_partner_age + "세");
+    if (L.children != null) add("아이", L.children ? `${L.children}명 (첫아이 ${L.first_child_age}세)` : "없음");
+    if (Array.isArray(L.moves) && L.moves.length) {
+      add("나라를 옮김", L.moves.map((m) => `${m.age}세 ${cname(m.to)}${m.refugee ? "(난민)" : ""}`).join(", "));
+    }
+    if (alive) add("지금", "살아 있음");
+    else {
+      add("떠난 나이", L.age_at_death + "세");
+      add("떠난 까닭", L.cause_of_death ? (causes[L.cause_of_death] || L.cause_of_death) : "알 수 없음");
+      if (L.died_in && L.died_in !== L.country) add("떠난 곳", cname(L.died_in));
+    }
+
+    const summary = alive
+      ? `${cname(L.country)}에서 태어난 ${sexKo} ${L.name || ""}의 삶입니다.`
+      : `${L.born_year ? L.born_year + "년 " : ""}${cname(L.country)}에서 태어난 ${sexKo} ${L.name || ""}은(는) ${L.age_at_death}세까지 살았습니다.`;
+
+    let html = `<section class="card who"><h2>${esc(L.name || "이름 없음")}</h2>
+      <p class="say" style="margin:0">${esc(summary)}</p>
+      <div class="facts">${facts.map(([k, v]) => `<div class="fact"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>`;
+    const u = [];
+    if (L.seed != null) u.push("시드 " + L.seed + " (넣으면 같은 삶이 다시 나옵니다)");
+    if (usage) {
+      if (usage.this_call != null) u.push("이번에 " + usage.this_call + " 단위");
+      if (usage.used != null) u.push("이번 달 " + usage.used + (typeof usage.quota === "number" ? " / " + usage.quota : "") + " 단위 사용");
+    }
+    if (u.length) html += `<p class="usage">${esc(u.join(" · "))}</p>`;
+    html += `</section>`;
+
+    // 나이별로 묶은 기록
+    const rec = Array.isArray(L.record) ? L.record : [];
+    const byAge = [];
+    rec.forEach((r) => {
+      if (!Array.isArray(r) || typeof r[1] !== "string") return;
+      const last = byAge[byAge.length - 1];
+      if (last && last.age === r[0]) last.lines.push(r);
+      else byAge.push({ age: r[0], lines: [r] });
+    });
+    html += `<section class="card"><h2>한 해 한 해</h2>`;
+    if (!byAge.length) html += `<p class="say">해마다의 기록이 답에 없습니다.</p>`;
+    else {
+      html += `<ol class="timeline">` + byAge.map((g) => `<li><span class="age">${esc(g.age)}세</span><div class="lines">${
+        g.lines.map((r) => `<p>${esc(r[1])}${r[2] ? `<span class="src">${esc(r[2])}</span>` : ""}</p>`).join("")
+      }</div></li>`).join("") + `</ol>`;
+    }
+    html += `</section>`;
+    html += `<p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 이름도 그 나라의 이름 목록에서 뽑은 것으로, 실제 인물과 관계없습니다.</p>`;
+    lifeOut.innerHTML = html;
+  }
+})();
+</script>
+</body>
+</html>
