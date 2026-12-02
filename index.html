@@ -105,6 +105,33 @@
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .timeline li, .lines p { animation: none; } }
   .end h2 { font-size: 1.2rem; }
+  button.ghost { background: transparent; color: var(--a); border: 1px solid var(--a); }
+  .stat { position: sticky; top: 0; z-index: 2; padding: 14px 16px; }
+  .stat .head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .stat .head b { font-size: 1.15rem; }
+  .stat .head span { color: var(--ink2); font-size: 0.9rem; }
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 10px; }
+  .meter { display: grid; grid-template-columns: 36px 1fr 30px; gap: 8px; align-items: center; font-size: 0.85rem; }
+  .meter .track { background: var(--track); height: 8px; border-radius: 4px; overflow: hidden; }
+  .meter .fill { height: 100%; background: var(--a); border-radius: 4px; transition: width 0.6s ease; }
+  .meter .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .meter .up { color: var(--a); } .meter .down { color: var(--b); }
+  .stat details { margin-top: 8px; font-size: 0.88rem; }
+  .stat summary { cursor: pointer; color: var(--ink2); }
+  .kv { display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; margin-top: 8px; }
+  .kv b { color: var(--ink3); font-weight: 600; }
+  .q { font-size: 1.1rem; font-weight: 700; margin: 0 0 6px; }
+  .fact-line { color: var(--ink2); font-size: 0.9rem; margin: 0 0 12px; }
+  .choices { display: grid; gap: 8px; }
+  .choice { text-align: left; background: var(--bg); color: var(--ink); border: 1px solid var(--rule); padding: 12px 14px; }
+  .choice:hover { border-color: var(--a); }
+  .choice small { display: block; color: var(--ink2); font-weight: 400; margin-top: 2px; }
+  @media (prefers-color-scheme: dark) { .choice { color: var(--ink); } }
+  .sheet { margin-top: 14px; }
+  .sheet label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; padding: 8px 0; border-top: 1px solid var(--rule); margin: 0; }
+  .sheet input { width: auto; margin-top: 4px; }
+  .sheet small { display: block; color: var(--ink3); }
+  .rawbox { white-space: pre-wrap; word-break: break-all; font-size: 0.75rem; background: var(--bg); padding: 8px; border-radius: 6px; max-height: 240px; overflow: auto; }
 </style>
 </head>
 <body>
@@ -120,6 +147,7 @@
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-compare" aria-selected="true" aria-controls="panel-compare">두 나라 비교</button>
     <button class="tab" role="tab" id="tab-life" aria-selected="false" aria-controls="panel-life">한 사람의 삶</button>
+    <button class="tab" role="tab" id="tab-live" aria-selected="false" aria-controls="panel-live">직접 살기</button>
   </div>
 
   <div id="panel-compare" role="tabpanel" aria-labelledby="tab-compare">
@@ -205,6 +233,57 @@
 
   <div id="lifeResults"></div>
   </div>
+
+  <div id="panel-live" role="tabpanel" aria-labelledby="tab-live" hidden>
+  <section class="card" id="liveSetup">
+    <p class="say" style="margin-top:0">태어날 곳만 정하면, 그다음은 직접 삽니다. 갈림길마다 고르고, 한 해를 어디에 쏟을지 정하고, 돈을 어디에 쓸지 고릅니다. 일어나는 일은 세상의 통계가 정합니다.</p>
+    <div class="grid3">
+      <div>
+        <label for="liveCountry">나라</label>
+        <select id="liveCountry" disabled><option>목록 불러오는 중…</option></select>
+      </div>
+      <div>
+        <label for="liveYear">태어난 해 <span class="hint">(선택)</span></label>
+        <input id="liveYear" type="number" min="1950" max="2025" step="1" placeholder="오늘의 세계">
+        <label class="check"><input id="liveFuture" type="checkbox"> 앞으로의 세계에서</label>
+      </div>
+      <div>
+        <label for="liveSex">성별</label>
+        <select id="liveSex">
+          <option value="">무작위</option><option value="female">여성</option><option value="male">남성</option>
+        </select>
+      </div>
+      <div>
+        <label for="liveFifth">집안 형편</label>
+        <select id="liveFifth">
+          <option value="">무작위</option>
+          <option value="1">가장 가난한 20%</option><option value="2">아래에서 두 번째</option>
+          <option value="3">가운데</option><option value="4">위에서 두 번째</option>
+          <option value="5">가장 넉넉한 20%</option>
+        </select>
+      </div>
+      <div>
+        <label for="livePlace">태어난 곳</label>
+        <select id="livePlace">
+          <option value="">무작위</option><option value="town">도시</option><option value="village">시골</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="liveStart" type="button" disabled>새 삶 시작</button>
+      <button id="liveResume" type="button" class="ghost" hidden>이어 살기</button>
+      <span class="status" id="liveSetupStatus"></span>
+    </div>
+    <p class="hint" style="margin:10px 0 0">한 걸음 나아갈 때마다 1단위를 씁니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
+  </section>
+  <div id="liveError" class="error" hidden></div>
+  <div id="livePlay" hidden>
+    <section class="card stat" id="liveStat"></section>
+    <section class="card"><h2>지나온 날들</h2><ol class="timeline" id="liveLog"></ol></section>
+    <section class="card" id="liveAct"></section>
+    <div id="liveEnd"></div>
+  </div>
+  </div>
 </main>
 
 <script>
@@ -253,11 +332,17 @@
     bad_request: "서버가 받지 못하는 값이 있습니다."
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function engineCall(url, key, onWait) {
+  async function engineCall(url, key, onWait, body) {
     const waits = [3, 6, 12];
+    const opts = { headers: { Authorization: "Bearer " + key } };
+    if (body !== undefined) {
+      opts.method = "POST";
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
     for (let attempt = 0; ; attempt++) {
       let res, data;
-      try { res = await fetch(url, { headers: { Authorization: "Bearer " + key } }); }
+      try { res = await fetch(url, opts); }
       catch (e) { throw new Error("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요. (" + e.message + ")"); }
       try { data = await res.json(); } catch (e) { data = null; }
       if (res.ok && data && !data.error) return data;
@@ -284,7 +369,7 @@
       const list = d.countries
         .map((c) => ({ iso3: c.iso3, ko: (c.name && (c.name.ko || c.name.en)) || c.iso3 }))
         .sort((x, y) => x.ko.localeCompare(y.ko, "ko"));
-      [selA, selB, $("lifeCountry")].forEach((sel) => {
+      [selA, selB, $("lifeCountry"), $("liveCountry")].forEach((sel) => {
         sel.innerHTML = "";
         list.forEach((c) => {
           names[c.iso3] = c.ko;
@@ -296,9 +381,10 @@
       });
       if (names.KOR) selA.value = "KOR";
       if (names.NGA) selB.value = "NGA";
-      if (names.KOR) $("lifeCountry").value = "KOR";
+      if (names.KOR) { $("lifeCountry").value = "KOR"; $("liveCountry").value = "KOR"; }
       goBtn.disabled = false;
       $("lifeGo").disabled = false;
+      $("liveStart").disabled = false;
     })
     .catch((e) => {
       showError("나라 목록을 불러오지 못했습니다: " + e.message);
@@ -450,7 +536,7 @@
   }
 
   // 4) 탭
-  const tabs = [["tab-compare", "panel-compare"], ["tab-life", "panel-life"]];
+  const tabs = [["tab-compare", "panel-compare"], ["tab-life", "panel-life"], ["tab-live", "panel-live"]];
   tabs.forEach(([t]) => $(t).addEventListener("click", () => {
     tabs.forEach(([t2, p2]) => {
       const on = t2 === t;
@@ -672,6 +758,278 @@
     }
   }
   let playSeq = 0;
+
+  // 6) 직접 살기 (/live)
+  const LIVE_KEY = "1in8b_live";
+  const liveErr = $("liveError"), livePlay = $("livePlay"), liveLog = $("liveLog"), liveAct = $("liveAct");
+  const liveStat = $("liveStat"), liveEnd = $("liveEnd"), liveSetupStatus = $("liveSetupStatus");
+  const METERS = [["health", "건강"], ["happiness", "행복"], ["knowledge", "지식"], ["bonds", "관계"]];
+  const FOCUS_KO = { work: "일", study: "공부", school: "학교", learn: "배움", family: "가족", health: "건강", rest: "쉼",
+    love: "사랑", friends: "친구", money: "돈", save: "저축", play: "놀기", faith: "신앙", community: "이웃", balance: "고르게" };
+  const store = {
+    get() {
+      try {
+        const v = JSON.parse(localStorage.getItem(LIVE_KEY) || "null");
+        return v && v.token && Date.now() - v.started < 89 * 864e5 ? v : null;
+      } catch (e) { return null; }
+    },
+    set(v) { try { localStorage.setItem(LIVE_KEY, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 계속 */ } },
+    clear() { try { localStorage.removeItem(LIVE_KEY); } catch (e) { /* 무시 */ } }
+  };
+  let live = null; // { token, started, prev, data, busy }
+  if (store.get()) $("liveResume").hidden = false;
+  $("liveFuture").addEventListener("change", () => {
+    $("liveYear").disabled = $("liveFuture").checked;
+    if ($("liveFuture").checked) $("liveYear").value = "";
+  });
+
+  function liveError(msg) { liveErr.textContent = msg; liveErr.hidden = false; }
+  const money = (n) => "$" + Math.round(n).toLocaleString("ko-KR");
+  const scale100 = (v) => (v >= 0 && v <= 1 && !Number.isInteger(v) ? v * 100 : v);
+  function nameOf(v, map) {
+    if (v == null) return null;
+    if (typeof v === "string") return (map && map[v]) || v;
+    if (typeof v === "object") {
+      if (v.label) return typeof v.label === "object" ? (v.label.ko || v.label.en) : v.label;
+      if (v.name) return v.name;
+      if (v.id) return (map && map[v.id]) || v.id;
+    }
+    return String(v);
+  }
+  function summarize(v, depth = 0) {
+    if (v == null) return "없음";
+    if (typeof v === "boolean") return v ? "예" : "아니요";
+    if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(1);
+    if (typeof v === "string") return EDU_LABELS[v] || catalogs.jobs?.[v] || ({ town: "도시", village: "시골" })[v] || v;
+    if (Array.isArray(v)) return v.length ? v.length + "명" : "없음";
+    if (v.label || v.name) return nameOf(v);
+    if (depth > 0) return "…";
+    return Object.entries(v).filter(([, x]) => x !== null && typeof x !== "object").slice(0, 4)
+      .map(([k, x]) => `${k} ${summarize(x, 1)}`).join(", ") || "있음";
+  }
+  function incomeText(v, s) {
+    if (v == null) return null;
+    let amt = null, pct = s.income_percentile ?? null;
+    if (typeof v === "number") amt = v;
+    else if (typeof v === "object") {
+      amt = v.ppp ?? v.usd ?? v.amount ?? v.value ?? v.year ?? null;
+      pct = v.percentile ?? v.national_percentile ?? pct;
+    }
+    const parts = [];
+    if (typeof amt === "number") parts.push(amt > 0 ? money(amt) + " / 년 (구매력 기준)" : "벌이 없음");
+    if (typeof pct === "number") parts.push(`그 나라에서 아래부터 ${Math.round(scale100(pct))}%`);
+    return parts.join(" · ") || summarize(v);
+  }
+
+  function renderStat(s) {
+    const jobs = catalogs.jobs || {};
+    const prev = live.prev || {};
+    const head = [s.age != null ? s.age + "세" : "", s.year ? s.year + "년" : "", names[s.country] || s.country || "",
+      s.place ? (({ town: "도시", village: "시골" })[s.place] || summarize(s.place)) : ""].filter(Boolean).join(" · ");
+    // 변화량은 숫자 아래에 작게
+    const meterHtml = METERS.filter(([k]) => typeof s[k] === "number").map(([k, ko]) => {
+      const v = Math.round(scale100(s[k]));
+      const d = typeof prev[k] === "number" ? v - Math.round(scale100(prev[k])) : 0;
+      return `<div class="meter"><span>${ko}</span><div class="track"><div class="fill" style="width:${Math.max(0, Math.min(100, v))}%"></div></div>
+        <span class="v" title="${d ? (d > 0 ? "+" : "") + d : ""}">${v}${d ? `<br><small class="${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</small>` : ""}</span></div>`;
+    }).join("");
+
+    const rows = [];
+    const add = (k, v) => { if (v != null && v !== "") rows.push([k, v]); };
+    add("직업", s.job === null ? "일하지 않음" : s.job !== undefined ? nameOf(s.job, jobs) : null);
+    add("소득", incomeText(s.income, s));
+    const nw = s.net_worth ?? s.netWorth ?? s.wealth;
+    add("재산", typeof nw === "number" ? money(nw) : nw != null ? summarize(nw) : null);
+    add("학력", s.education != null ? summarize(s.education) : null);
+    add("배우자", s.partner !== undefined ? (s.partner ? summarize(s.partner) : "없음") : null);
+    const kids = s.kids ?? s.children;
+    add("아이", kids !== undefined ? (typeof kids === "number" ? (kids ? kids + "명" : "없음") : summarize(kids)) : null);
+    if (s.household) {
+      const n = s.household.total ?? s.household.count ?? s.household.size ?? s.household.people;
+      add("한집 식구", typeof n === "number" ? n + "명" : summarize(s.household));
+    }
+
+    liveStat.innerHTML = `<div class="head"><b>${esc(s.name || "")}</b><span>${esc(head)}</span></div>
+      ${meterHtml ? `<div class="meters">${meterHtml}</div>` : ""}
+      <details><summary>자세히 (직업·소득·재산·식구)</summary>
+        <div class="kv">${rows.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join("")}</div>
+        <details style="margin-top:8px"><summary>엔진이 준 원래 상태 보기</summary><pre class="rawbox">${esc(JSON.stringify(s, null, 1))}</pre></details>
+      </details>`;
+  }
+
+  let logLi = null, logAge = null;
+  function addLog(age, text, src) {
+    if (age !== logAge || !logLi) {
+      logAge = age;
+      logLi = document.createElement("li");
+      logLi.innerHTML = `<span class="age">${esc(age)}세</span><div class="lines"></div>`;
+      liveLog.appendChild(logLi);
+    }
+    const p = document.createElement("p");
+    p.textContent = text;
+    if (src) { const sp = document.createElement("span"); sp.className = "src"; sp.textContent = src; p.appendChild(sp); }
+    logLi.querySelector(".lines").appendChild(p);
+  }
+
+  function normFocus(f) {
+    if (!f) return null;
+    const now = f.now && typeof f.now === "object" ? f.now.key || f.now.id : f.now;
+    let opts = f.options || f.choices || [];
+    if (!Array.isArray(opts)) opts = Object.entries(opts).map(([key, v]) => (typeof v === "object" ? { key, ...v } : { key, label: v }));
+    opts = opts.map((o) => (typeof o === "string" ? { key: o, label: FOCUS_KO[o] || o } :
+      { key: o.key || o.id, label: nameOf(o.label ? o : { id: o.key || o.id }, FOCUS_KO), note: o.note || o.does || "" }));
+    return opts.length ? { now, opts } : null;
+  }
+
+  function renderAct(data) {
+    const d = data.decision;
+    const focus = normFocus(data.focus);
+    const sheet = Array.isArray(data.sheet) ? data.sheet : [];
+    let html = "";
+    if (d) {
+      html += `<p class="q">${esc(d.question || "갈림길입니다")}</p>`;
+      if (d.about) html += `<p class="fact-line">${esc(d.about)}</p>`;
+      if (d.fact) html += `<p class="fact-line">${esc(d.fact)}</p>`;
+      html += `<div class="choices">${(d.choices || []).map((c, i) =>
+        `<button type="button" class="choice" data-choose="${esc(c.key)}" data-label="${esc(c.label || c.key)}">${esc(c.label || c.key)}${c.note ? `<small>${esc(c.note)}</small>` : ""}</button>`).join("")}</div>`;
+    } else {
+      html += `<p class="q">지금은 갈림길이 없습니다</p>
+        <div class="controls"><button type="button" data-until="decision">다음 갈림길까지</button>
+        <button type="button" class="ghost" data-until="year">1년만 살기</button></div>`;
+    }
+    if (focus) {
+      html += `<div style="margin-top:14px"><label for="liveFocus">올해의 초점 <span class="hint">(다음 걸음에 적용)</span></label>
+        <select id="liveFocus">${focus.opts.map((o) => `<option value="${esc(o.key)}"${o.key === focus.now ? " selected" : ""}>${esc(o.label)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")}</select></div>`;
+    }
+    if (sheet.length) {
+      html += `<details class="sheet"><summary>돈 쓰기 (${sheet.length}가지) <span class="hint">· 고른 것은 다음 걸음에 삽니다</span></summary>${sheet.map((it) => {
+        const can = it.can !== false;
+        return `<label><input type="checkbox" value="${esc(it.id)}"${can ? "" : " disabled"}>
+          <span>${esc(it.name || it.id)}${typeof it.price_ppp === "number" ? ` · ${esc(money(it.price_ppp))}` : ""}
+          ${it.does ? `<small>${esc(it.does)}</small>` : ""}${!can && it.why ? `<small>살 수 없음: ${esc(it.why)}</small>` : ""}</span></label>`;
+      }).join("")}</details>`;
+    }
+    const u = data.usage;
+    if (u && u.used != null) html += `<p class="usage">이번 달 ${esc(u.used)}${typeof u.quota === "number" ? " / " + esc(u.quota) : ""} 단위 사용</p>`;
+    html += `<p class="status" id="liveStatus"></p>`;
+    liveAct.innerHTML = html;
+    liveAct.hidden = false;
+
+    const extras = () => {
+      const body = {};
+      const fs = $("liveFocus");
+      if (fs && focus && fs.value !== focus.now) body.focus = fs.value;
+      const buy = [...liveAct.querySelectorAll(".sheet input:checked")].map((x) => x.value);
+      if (buy.length) body.buy = buy;
+      return body;
+    };
+    liveAct.querySelectorAll("[data-choose]").forEach((b) => b.addEventListener("click", () =>
+      liveStep({ token: live.token, choose: b.dataset.choose, ...extras() }, b.dataset.label)));
+    liveAct.querySelectorAll("[data-until]").forEach((b) => b.addEventListener("click", () =>
+      liveStep({ token: live.token, until: b.dataset.until, ...extras() })));
+  }
+
+  function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
+  async function applyLive(data, chosenLabel) {
+    const events = Array.isArray(data.events) ? data.events.filter((e) => Array.isArray(e) && typeof e[1] === "string") : [];
+    if (chosenLabel) addLog(live.prev && live.prev.age != null ? live.prev.age : logAge ?? 0, "▶ 고른 길: " + chosenLabel);
+    // 지난 해의 일들을 한 줄씩 흘려 보여 줌 (많으면 빠르게)
+    const gap = Math.max(60, Math.min(450, 4000 / Math.max(1, events.length)));
+    for (const e of events) {
+      addLog(e[0], e[1], e[2]);
+      liveLog.lastElementChild && liveLog.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      await wait(gap);
+    }
+    if (data.state) { renderStat(data.state); live.prev = data.state; }
+    live.data = data;
+    if (data.ended || !data.token) {
+      store.clear();
+      $("liveResume").hidden = true;
+      liveAct.hidden = true;
+      const causes = await catalog("causes");
+      const dt = data.death || {};
+      const s = data.state || live.prev || {};
+      liveEnd.innerHTML = `<section class="card end"><h2>삶이 끝났습니다</h2>
+        <p class="say">${esc(s.name || "이 사람")}은(는) ${esc(dt.age ?? s.age ?? "?")}세에${dt.where && names[dt.where] ? ` ${esc(names[dt.where])}에서` : ""} 세상을 떠났습니다.${dt.cause ? ` 까닭은 「${esc(causes[dt.cause] || dt.cause)}」입니다.` : ""}</p>
+        <div class="actions"><button type="button" id="liveAgain">새 삶 시작하러 가기</button></div></section>
+        <p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 선택은 당신이 했지만, 일어난 일은 세상의 통계가 정했습니다.</p>`;
+      $("liveAgain").addEventListener("click", () => $("liveSetup").scrollIntoView({ behavior: "smooth" }));
+      liveEnd.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    live.token = data.token;
+    store.set({ token: live.token, started: live.started, name: data.state && data.state.name });
+    renderAct(data);
+    liveAct.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function liveStep(body, chosenLabel) {
+    if (!live || live.busy) return;
+    const key = keyEl.value.trim();
+    if (!key.startsWith("k8b_")) { liveError("API 키는 k8b_로 시작해야 합니다. 맨 위에 키를 붙여 넣어 주세요."); keyEl.focus(); return; }
+    liveErr.hidden = true;
+    live.busy = true;
+    liveAct.querySelectorAll("button, input, select").forEach((x) => (x.disabled = true));
+    const st = $("liveStatus");
+    if (st) st.textContent = "살아가는 중…";
+    try {
+      const data = await engineCall(API + "/live", key, (sec, n) => {
+        const s2 = $("liveStatus"); if (s2) s2.textContent = `서버가 바빠서 ${sec}초 뒤 다시 부릅니다 (${n}/3)…`;
+      }, body);
+      await applyLive(data, chosenLabel);
+    } catch (e) {
+      liveError(e.message);
+      if (live.data) renderAct(live.data); // 같은 자리에서 다시 고를 수 있게
+    } finally {
+      live.busy = false;
+    }
+  }
+
+  async function liveBegin(body, note) {
+    const key = keyEl.value.trim();
+    if (!key.startsWith("k8b_")) { liveError("API 키는 k8b_로 시작해야 합니다."); keyEl.focus(); return; }
+    liveErr.hidden = true;
+    $("liveStart").disabled = true; $("liveResume").disabled = true;
+    liveSetupStatus.textContent = "태어나는 중…";
+    try {
+      await catalog("jobs");
+      const data = await engineCall(API + "/live", key, (sec, n) => {
+        liveSetupStatus.textContent = `서버가 바빠서 ${sec}초 뒤 다시 부릅니다 (${n}/3)…`;
+      }, body);
+      const saved = store.get();
+      live = { token: null, started: body.token && saved ? saved.started : Date.now(), prev: null, data: null, busy: false };
+      liveLog.innerHTML = ""; logLi = null; logAge = null; liveEnd.innerHTML = "";
+      livePlay.hidden = false;
+      if (note) addLog(data.state && data.state.age != null ? data.state.age : 0, note);
+      livePlay.scrollIntoView({ behavior: "smooth", block: "start" });
+      await applyLive(data);
+    } catch (e) {
+      liveError(e.message);
+    } finally {
+      liveSetupStatus.textContent = "";
+      $("liveStart").disabled = false; $("liveResume").disabled = false;
+    }
+  }
+
+  $("liveStart").addEventListener("click", () => {
+    if (store.get() && !confirm("이어 살 수 있는 삶이 있습니다. 새로 시작하면 그 삶은 이어 살 수 없게 됩니다. 새로 시작할까요?")) return;
+    const body = { country: $("liveCountry").value, lang: "ko" };
+    if ($("liveFuture").checked) body.future = 1;
+    else if ($("liveYear").value.trim()) {
+      const y = Number($("liveYear").value);
+      if (!Number.isInteger(y) || y < 1950 || y > 2025) { liveError("태어난 해는 1950에서 2025 사이로 넣어 주세요."); return; }
+      body.year = y;
+    }
+    if ($("liveSex").value) body.sex = $("liveSex").value;
+    if ($("liveFifth").value) body.fifth = $("liveFifth").value;
+    if ($("livePlace").value) body.place = $("livePlace").value;
+    liveBegin(body);
+  });
+  $("liveResume").addEventListener("click", () => {
+    const saved = store.get();
+    if (!saved) { $("liveResume").hidden = true; return; }
+    liveBegin({ token: saved.token, view: true }, "— 지난번에 멈춘 자리에서 이어 삽니다 —");
+  });
 })();
 </script>
 </body>
