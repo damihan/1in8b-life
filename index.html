@@ -131,6 +131,17 @@
   .sheet label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; padding: 8px 0; border-top: 1px solid var(--rule); margin: 0; }
   .sheet input { width: auto; margin-top: 4px; }
   .sheet small { display: block; color: var(--ink3); }
+  .modal { position: fixed; inset: 0; z-index: 50; background: rgba(10, 18, 22, 0.55); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+  .modal[hidden] { display: none; }
+  .modal-box {
+    background: var(--card); color: var(--ink); width: 100%; max-width: 560px; max-height: 85vh; overflow: auto;
+    border-radius: 16px; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); animation: up 0.35s ease-out;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  }
+  @media (min-width: 700px) { .modal { align-items: center; } }
+  @keyframes up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .modal-age { color: var(--a); font-weight: 700; margin: 0 0 4px; font-size: 0.9rem; }
+  .nowline { color: var(--a); font-weight: 700; }
   .rawbox { white-space: pre-wrap; word-break: break-all; font-size: 0.75rem; background: var(--bg); padding: 8px; border-radius: 6px; max-height: 240px; overflow: auto; }
 </style>
 </head>
@@ -274,15 +285,41 @@
       <button id="liveResume" type="button" class="ghost" hidden>이어 살기</button>
       <span class="status" id="liveSetupStatus"></span>
     </div>
-    <p class="hint" style="margin:10px 0 0">한 걸음 나아갈 때마다 1단위를 씁니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
+    <p class="hint" style="margin:10px 0 0">한 해가 흐를 때마다 1단위를 씁니다(80세까지 살면 약 80단위). 「다음 갈림길까지 건너뛰기」는 몇 해를 건너도 1단위입니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
   </section>
   <div id="liveError" class="error" hidden></div>
   <div id="livePlay" hidden>
     <section class="card stat" id="liveStat"></section>
     <section class="card"><h2>지나온 날들</h2><ol class="timeline" id="liveLog"></ol></section>
-    <section class="card" id="liveAct"></section>
+    <section class="card" id="liveAct">
+      <div class="controls" style="margin-top:0">
+        <button type="button" id="livePause">일시정지</button>
+        <button type="button" class="ghost" id="liveSkip">다음 갈림길까지 건너뛰기</button>
+      </div>
+      <div style="margin-top:12px">
+        <label for="liveSpeed">1년이 흐르는 시간</label>
+        <select id="liveSpeed">
+          <option value="5000">5초</option>
+          <option value="8000" selected>8초</option>
+          <option value="15000">15초</option>
+        </select>
+      </div>
+      <div id="liveOptsHome"><div id="liveOpts"></div></div>
+      <p class="usage" id="liveUsage"></p>
+      <p class="status" id="liveStatus"></p>
+    </section>
     <div id="liveEnd"></div>
   </div>
+  </div>
+
+  <div id="liveModal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="liveQ">
+      <p class="modal-age" id="liveQAge"></p>
+      <p class="q" id="liveQ"></p>
+      <div id="liveQMore"></div>
+      <div class="choices" id="liveChoices"></div>
+      <div id="liveOptsModal"></div>
+    </div>
   </div>
 </main>
 
@@ -849,7 +886,7 @@
       add("한집 식구", typeof n === "number" ? n + "명" : summarize(s.household));
     }
 
-    liveStat.innerHTML = `<div class="head"><b>${esc(s.name || "")}</b><span>${esc(head)}</span></div>
+    liveStat.innerHTML = `<div class="head"><b>${esc(s.name || "")}</b><span class="nowline" id="liveNow">${esc([s.age != null ? s.age + "세" : "", s.year ? s.year + "년" : ""].filter(Boolean).join(" · "))}</span><span>${esc([names[s.country] || s.country || "", s.place ? (({ town: "도시", village: "시골" })[s.place] || summarize(s.place)) : ""].filter(Boolean).join(" · "))}</span></div>
       ${meterHtml ? `<div class="meters">${meterHtml}</div>` : ""}
       <details><summary>자세히 (직업·소득·재산·식구)</summary>
         <div class="kv">${rows.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join("")}</div>
@@ -871,6 +908,7 @@
     logLi.querySelector(".lines").appendChild(p);
   }
 
+  const wait = sleep;
   function normFocus(f) {
     if (!f) return null;
     const now = f.now && typeof f.now === "object" ? f.now.key || f.now.id : f.now;
@@ -881,128 +919,214 @@
     return opts.length ? { now, opts } : null;
   }
 
-  function renderAct(data) {
-    const d = data.decision;
+  // 올해의 초점·돈 쓰기 (평소엔 아래 판, 갈림길 모달이 뜨면 모달 안으로 옮김)
+  let curFocus = null;
+  function renderOpts(data) {
     const focus = normFocus(data.focus);
     const sheet = Array.isArray(data.sheet) ? data.sheet : [];
+    const keepFocus = $("liveFocus") && $("liveFocus").value;
+    const keepBuy = new Set([...document.querySelectorAll("#liveOpts .sheet input:checked")].map((x) => x.value));
+    curFocus = focus;
     let html = "";
-    if (d) {
-      html += `<p class="q">${esc(d.question || "갈림길입니다")}</p>`;
-      if (d.about) html += `<p class="fact-line">${esc(d.about)}</p>`;
-      if (d.fact) html += `<p class="fact-line">${esc(d.fact)}</p>`;
-      html += `<div class="choices">${(d.choices || []).map((c, i) =>
-        `<button type="button" class="choice" data-choose="${esc(c.key)}" data-label="${esc(c.label || c.key)}">${esc(c.label || c.key)}${c.note ? `<small>${esc(c.note)}</small>` : ""}</button>`).join("")}</div>`;
-    } else {
-      html += `<p class="q">지금은 갈림길이 없습니다</p>
-        <div class="controls"><button type="button" data-until="decision">다음 갈림길까지</button>
-        <button type="button" class="ghost" data-until="year">1년만 살기</button></div>`;
-    }
     if (focus) {
-      html += `<div style="margin-top:14px"><label for="liveFocus">올해의 초점 <span class="hint">(다음 걸음에 적용)</span></label>
-        <select id="liveFocus">${focus.opts.map((o) => `<option value="${esc(o.key)}"${o.key === focus.now ? " selected" : ""}>${esc(o.label)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")}</select></div>`;
+      const sel = focus.opts.some((o) => o.key === keepFocus) ? keepFocus : focus.now;
+      html += `<div style="margin-top:12px"><label for="liveFocus">올해의 초점 <span class="hint">(다음 해부터 적용)</span></label>
+        <select id="liveFocus">${focus.opts.map((o) => `<option value="${esc(o.key)}"${o.key === sel ? " selected" : ""}>${esc(o.label)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")}</select></div>`;
     }
     if (sheet.length) {
-      html += `<details class="sheet"><summary>돈 쓰기 (${sheet.length}가지) <span class="hint">· 고른 것은 다음 걸음에 삽니다</span></summary>${sheet.map((it) => {
+      html += `<details class="sheet"><summary>돈 쓰기 (${sheet.length}가지) <span class="hint">· 고른 것은 다음 해에 삽니다</span></summary>${sheet.map((it) => {
         const can = it.can !== false;
-        return `<label><input type="checkbox" value="${esc(it.id)}"${can ? "" : " disabled"}>
+        return `<label><input type="checkbox" value="${esc(it.id)}"${can ? "" : " disabled"}${can && keepBuy.has(it.id) ? " checked" : ""}>
           <span>${esc(it.name || it.id)}${typeof it.price_ppp === "number" ? ` · ${esc(money(it.price_ppp))}` : ""}
           ${it.does ? `<small>${esc(it.does)}</small>` : ""}${!can && it.why ? `<small>살 수 없음: ${esc(it.why)}</small>` : ""}</span></label>`;
       }).join("")}</details>`;
     }
+    $("liveOpts").innerHTML = html;
     const u = data.usage;
-    if (u && u.used != null) html += `<p class="usage">이번 달 ${esc(u.used)}${typeof u.quota === "number" ? " / " + esc(u.quota) : ""} 단위 사용</p>`;
-    html += `<p class="status" id="liveStatus"></p>`;
-    liveAct.innerHTML = html;
-    liveAct.hidden = false;
-
-    const extras = () => {
-      const body = {};
-      const fs = $("liveFocus");
-      if (fs && focus && fs.value !== focus.now) body.focus = fs.value;
-      const buy = [...liveAct.querySelectorAll(".sheet input:checked")].map((x) => x.value);
-      if (buy.length) body.buy = buy;
-      return body;
-    };
-    liveAct.querySelectorAll("[data-choose]").forEach((b) => b.addEventListener("click", () =>
-      liveStep({ token: live.token, choose: b.dataset.choose, ...extras() }, b.dataset.label)));
-    liveAct.querySelectorAll("[data-until]").forEach((b) => b.addEventListener("click", () =>
-      liveStep({ token: live.token, until: b.dataset.until, ...extras() })));
+    $("liveUsage").textContent = u && u.used != null
+      ? `한 해에 1단위 · 이번 달 ${u.used}${typeof u.quota === "number" ? " / " + u.quota : ""} 단위 사용` : "한 해에 1단위를 씁니다";
+  }
+  function extras() {
+    const body = {};
+    const fs = $("liveFocus");
+    if (fs && curFocus && fs.value !== curFocus.now) body.focus = fs.value;
+    const boxes = [...document.querySelectorAll("#liveOpts .sheet input:checked")];
+    if (boxes.length) { body.buy = boxes.map((x) => x.value); boxes.forEach((x) => (x.checked = false)); }
+    return body;
   }
 
-  function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
-  async function applyLive(data, chosenLabel) {
-    const events = Array.isArray(data.events) ? data.events.filter((e) => Array.isArray(e) && typeof e[1] === "string") : [];
-    if (chosenLabel) addLog(live.prev && live.prev.age != null ? live.prev.age : logAge ?? 0, "▶ 고른 길: " + chosenLabel);
-    // 지난 해의 일들을 한 줄씩 흘려 보여 줌 (많으면 빠르게)
-    const gap = Math.max(60, Math.min(450, 4000 / Math.max(1, events.length)));
-    for (const e of events) {
-      addLog(e[0], e[1], e[2]);
-      liveLog.lastElementChild && liveLog.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      await wait(gap);
+  // 흐름 제어
+  const run = { paused: false, gen: 0, skipNext: false, looping: false, fast: false };
+  function setStatus(t) { $("liveStatus").textContent = t || ""; }
+  async function pace(ms, gen) {
+    let left = ms;
+    while (left > 0) {
+      if (gen !== run.gen) return false;
+      await wait(100);
+      if (!run.paused) left -= 100 * (run.fast ? 6 : 1);
     }
+    return gen === run.gen;
+  }
+  function setNow(age) {
+    const s = live.prev || {};
+    const by = s.year != null && s.age != null ? s.year - s.age : null;
+    const el = $("liveNow");
+    if (el) el.textContent = `${age}세${by != null ? " · " + (by + age) + "년" : ""}`;
+  }
+  async function playEvents(events, gen) {
+    const groups = [];
+    events.forEach((e) => {
+      const g = groups[groups.length - 1];
+      if (g && g.age === e[0]) g.lines.push(e); else groups.push({ age: e[0], lines: [e] });
+    });
+    for (const g of groups) {
+      setNow(g.age);
+      const yearMs = Number($("liveSpeed").value) || 8000;
+      const gap = yearMs / (g.lines.length + 1);
+      for (const e of g.lines) {
+        addLog(e[0], e[1], e[2]);
+        if (liveLog.lastElementChild) liveLog.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        if (!(await pace(gap, gen))) return false;
+      }
+      if (!(await pace(gap, gen))) return false;
+    }
+    return true;
+  }
+
+  async function request(body) {
+    const key = keyEl.value.trim();
+    if (!key.startsWith("k8b_")) throw new Error("API 키는 k8b_로 시작해야 합니다. 맨 위에 키를 붙여 넣어 주세요.");
+    return engineCall(API + "/live", key, (sec, n) => setStatus(`서버가 바빠서 ${sec}초 뒤 다시 부릅니다 (${n}/3)…`), body);
+  }
+
+  // 답 하나를 보여 주기: 그동안의 일을 해마다 흘리고, 상태판을 새로 그림
+  async function present(data, gen) {
+    const events = Array.isArray(data.events) ? data.events.filter((e) => Array.isArray(e) && typeof e[1] === "string") : [];
+    if (!(await playEvents(events, gen))) return false;
     if (data.state) { renderStat(data.state); live.prev = data.state; }
     live.data = data;
-    if (data.ended || !data.token) {
-      store.clear();
-      $("liveResume").hidden = true;
-      liveAct.hidden = true;
-      const causes = await catalog("causes");
-      const dt = data.death || {};
-      const s = data.state || live.prev || {};
-      liveEnd.innerHTML = `<section class="card end"><h2>삶이 끝났습니다</h2>
-        <p class="say">${esc(s.name || "이 사람")}은(는) ${esc(dt.age ?? s.age ?? "?")}세에${dt.where && names[dt.where] ? ` ${esc(names[dt.where])}에서` : ""} 세상을 떠났습니다.${dt.cause ? ` 까닭은 「${esc(causes[dt.cause] || dt.cause)}」입니다.` : ""}</p>
-        <div class="actions"><button type="button" id="liveAgain">새 삶 시작하러 가기</button></div></section>
-        <p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 선택은 당신이 했지만, 일어난 일은 세상의 통계가 정했습니다.</p>`;
-      $("liveAgain").addEventListener("click", () => $("liveSetup").scrollIntoView({ behavior: "smooth" }));
-      liveEnd.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
+    if (data.ended || !data.token) { await showEnd(data); return false; }
     live.token = data.token;
     store.set({ token: live.token, started: live.started, name: data.state && data.state.name });
-    renderAct(data);
-    liveAct.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    renderOpts(data);
+    return true;
   }
 
-  async function liveStep(body, chosenLabel) {
-    if (!live || live.busy) return;
-    const key = keyEl.value.trim();
-    if (!key.startsWith("k8b_")) { liveError("API 키는 k8b_로 시작해야 합니다. 맨 위에 키를 붙여 넣어 주세요."); keyEl.focus(); return; }
-    liveErr.hidden = true;
-    live.busy = true;
-    liveAct.querySelectorAll("button, input, select").forEach((x) => (x.disabled = true));
-    const st = $("liveStatus");
-    if (st) st.textContent = "살아가는 중…";
+  async function loop() {
+    if (run.looping) return;
+    run.looping = true;
+    const gen = run.gen;
     try {
-      const data = await engineCall(API + "/live", key, (sec, n) => {
-        const s2 = $("liveStatus"); if (s2) s2.textContent = `서버가 바빠서 ${sec}초 뒤 다시 부릅니다 (${n}/3)…`;
-      }, body);
-      await applyLive(data, chosenLabel);
-    } catch (e) {
-      liveError(e.message);
-      if (live.data) renderAct(live.data); // 같은 자리에서 다시 고를 수 있게
+      while (gen === run.gen && live && live.token) {
+        if (live.data && live.data.decision) { openModal(live.data.decision); return; }
+        while (run.paused && gen === run.gen) await wait(150);
+        if (gen !== run.gen) return;
+        const skip = run.skipNext;
+        setStatus(skip ? "다음 갈림길까지 가는 중…" : "");
+        let data;
+        try { data = await request({ token: live.token, until: skip ? "decision" : "year", ...extras() }); }
+        catch (e) { liveError(e.message); pause(true); run.skipNext = false; $("liveSkip").disabled = false; continue; }
+        liveErr.hidden = true;
+        run.fast = skip;
+        setStatus("");
+        const ok = await present(data, gen);
+        run.fast = false; run.skipNext = false;
+        $("liveSkip").disabled = false;
+        if (!ok) return;
+      }
     } finally {
-      live.busy = false;
+      if (gen === run.gen) run.looping = false;
     }
+  }
+  function pause(on) {
+    run.paused = on;
+    $("livePause").textContent = on ? "계속 살기" : "일시정지";
+  }
+  $("livePause").addEventListener("click", () => {
+    pause(!run.paused);
+    if (!run.paused) { liveErr.hidden = true; loop(); }
+  });
+  $("liveSkip").addEventListener("click", () => {
+    run.skipNext = true; run.fast = true;
+    $("liveSkip").disabled = true;
+    if (run.paused) pause(false);
+    loop();
+  });
+
+  // 갈림길 모달
+  const modal = $("liveModal");
+  function openModal(d) {
+    const s = live.prev || {};
+    $("liveQAge").textContent = [s.age != null ? s.age + "세" : "", s.year ? s.year + "년" : "", "갈림길"].filter(Boolean).join(" · ");
+    $("liveQ").textContent = d.question || "어떻게 할까요?";
+    $("liveQMore").innerHTML = (d.about ? `<p class="fact-line">${esc(d.about)}</p>` : "") + (d.fact ? `<p class="fact-line">${esc(d.fact)}</p>` : "");
+    $("liveChoices").innerHTML = (d.choices || []).map((c) =>
+      `<button type="button" class="choice" data-choose="${esc(c.key)}" data-label="${esc(c.label || c.key)}">${esc(c.label || c.key)}${c.note ? `<small>${esc(c.note)}</small>` : ""}</button>`).join("");
+    $("liveOptsModal").appendChild($("liveOpts"));
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    $("liveChoices").querySelectorAll("[data-choose]").forEach((b) => b.addEventListener("click", () => choose(b.dataset.choose, b.dataset.label)));
+  }
+  function closeModal() {
+    modal.hidden = true;
+    document.body.style.overflow = "";
+    $("liveOptsHome").appendChild($("liveOpts"));
+  }
+  async function choose(key, label) {
+    const btns = [...$("liveChoices").querySelectorAll("button")];
+    btns.forEach((b) => (b.disabled = true));
+    const gen = run.gen;
+    let data;
+    try {
+      data = await request({ token: live.token, choose: key, until: "year", ...extras() });
+    } catch (e) {
+      btns.forEach((b) => (b.disabled = false));
+      $("liveQMore").insertAdjacentHTML("beforeend", `<p class="error">${esc(e.message)}</p>`);
+      return;
+    }
+    closeModal();
+    addLog(live.prev && live.prev.age != null ? live.prev.age : logAge ?? 0, "▶ 고른 길: " + label);
+    run.looping = false;
+    if (await present(data, gen)) loop();
+  }
+
+  async function showEnd(data) {
+    store.clear();
+    $("liveResume").hidden = true;
+    $("liveAct").hidden = true;
+    closeModal();
+    const causes = await catalog("causes");
+    const dt = data.death || {};
+    const s = data.state || live.prev || {};
+    liveEnd.innerHTML = `<section class="card end"><h2>삶이 끝났습니다</h2>
+      <p class="say">${esc(s.name || "이 사람")}은(는) ${esc(dt.age ?? s.age ?? "?")}세에${dt.where && names[dt.where] ? ` ${esc(names[dt.where])}에서` : ""} 세상을 떠났습니다.${dt.cause ? ` 까닭은 「${esc(causes[dt.cause] || dt.cause)}」입니다.` : ""}</p>
+      <div class="actions"><button type="button" id="liveAgain">새 삶 시작하러 가기</button></div></section>
+      <p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 선택은 당신이 했지만, 일어난 일은 세상의 통계가 정했습니다.</p>`;
+    $("liveAgain").addEventListener("click", () => $("liveSetup").scrollIntoView({ behavior: "smooth" }));
+    liveEnd.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function liveBegin(body, note) {
-    const key = keyEl.value.trim();
-    if (!key.startsWith("k8b_")) { liveError("API 키는 k8b_로 시작해야 합니다."); keyEl.focus(); return; }
     liveErr.hidden = true;
     $("liveStart").disabled = true; $("liveResume").disabled = true;
     liveSetupStatus.textContent = "태어나는 중…";
     try {
       await catalog("jobs");
-      const data = await engineCall(API + "/live", key, (sec, n) => {
-        liveSetupStatus.textContent = `서버가 바빠서 ${sec}초 뒤 다시 부릅니다 (${n}/3)…`;
-      }, body);
+      const data = await request(body);
       const saved = store.get();
-      live = { token: null, started: body.token && saved ? saved.started : Date.now(), prev: null, data: null, busy: false };
+      run.gen++; run.looping = false; run.skipNext = false; run.fast = false; pause(false);
+      closeModal();
+      live = { token: null, started: body.token && saved ? saved.started : Date.now(), prev: null, data: null };
       liveLog.innerHTML = ""; logLi = null; logAge = null; liveEnd.innerHTML = "";
+      $("liveOpts").innerHTML = ""; curFocus = null;
+      $("liveAct").hidden = false; $("liveSkip").disabled = false;
       livePlay.hidden = false;
+      if (data.state) { live.prev = data.state; renderStat(data.state); }
       if (note) addLog(data.state && data.state.age != null ? data.state.age : 0, note);
       livePlay.scrollIntoView({ behavior: "smooth", block: "start" });
-      await applyLive(data);
+      liveSetupStatus.textContent = "";
+      const gen = run.gen;
+      if (await present(data, gen)) loop();
     } catch (e) {
       liveError(e.message);
     } finally {
