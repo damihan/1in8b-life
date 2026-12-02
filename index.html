@@ -293,7 +293,7 @@
       <button id="liveResume" type="button" class="ghost" hidden>이어 살기</button>
       <span class="status" id="liveSetupStatus"></span>
     </div>
-    <p class="hint" style="margin:10px 0 0">다음 갈림길까지의 몇 해를 한 번에 받아 와서 1년씩 흘려 보여 줍니다. 단위는 갈림길마다 1단위만 씁니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
+    <p class="hint" style="margin:10px 0 0">다음 갈림길까지의 몇 해를 한 번에 받아 와서 1년씩 흘려 보여 줍니다(갈림길마다 1단위). 해마다 돈을 쓰고 싶을 때만 「해마다 멈춤」을 켜면 1년에 1단위가 듭니다. 이어 살기용 기록은 이 기기의 브라우저에만 90일 동안 남습니다.</p>
   </section>
   <div id="liveError" class="error" hidden></div>
   <div id="livePlay" hidden>
@@ -312,6 +312,7 @@
           <option value="15000">15초</option>
         </select>
       </div>
+      <label class="check" style="margin-top:12px"><input id="liveYearly" type="checkbox"> 해마다 멈춰서 돈 쓰기·초점 바꾸기 <span class="hint">(켜면 1년에 1단위, 끄면 갈림길마다 1단위)</span></label>
       <div id="liveOptsHome"><div id="liveOpts"></div></div>
       <p class="usage" id="liveUsage"></p>
       <p class="status" id="liveStatus"></p>
@@ -938,7 +939,7 @@
     let html = "";
     if (focus) {
       const sel = focus.opts.some((o) => o.key === keepFocus) ? keepFocus : focus.now;
-      html += `<div style="margin-top:12px"><label for="liveFocus">올해의 초점 <span class="hint">(갈림길에서 고를 때 함께 적용)</span></label>
+      html += `<div style="margin-top:12px"><label for="liveFocus">올해의 초점 <span class="hint when-focus">(${whenText()} 적용)</span></label>
         <select id="liveFocus">${focus.opts.map((o) => `<option value="${esc(o.key)}"${o.key === sel ? " selected" : ""}>${esc(o.label)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")}</select></div>`;
     }
     if (sheet.length) html += sheetHtml(sheet, keepBuy);
@@ -946,7 +947,7 @@
     wireSheet();
     const u = data.usage;
     $("liveUsage").textContent = u && u.used != null
-      ? `갈림길마다 1단위 · 이번 달 ${u.used}${typeof u.quota === "number" ? " / " + u.quota : ""} 단위 사용` : "갈림길마다 1단위를 씁니다";
+      ? `${unitRule()} · 이번 달 ${u.used}${typeof u.quota === "number" ? " / " + u.quota : ""} 단위 사용` : unitRule() + "를 씁니다";
   }
   // 돈 쓰기: 이름·설명으로 카테고리를 나눔 (엔진이 category를 주면 그걸 먼저 씀)
   const SHEET_CATS = [
@@ -997,7 +998,7 @@
       }).join("")}</details>`;
     }).join("");
     return `<details class="sheet"${keepBuy.size ? " open" : ""}><summary>돈 쓰기 <span class="hint">· 지금 살 수 있는 것 ${canN}가지</span> <span class="picked" id="sheetPicked"></span></summary>
-      <p class="hint" style="margin:6px 0 4px">고른 것은 갈림길에서 고를 때 함께 삽니다.</p>
+      <p class="hint when-buy" style="margin:6px 0 4px">고른 것은 ${whenText()} 삽니다.</p>
       <label class="check" style="border:0;padding:4px 0 8px"><input type="checkbox" id="sheetAll"${sheetShowAll ? " checked" : ""}> 살 수 없는 것도 보기</label>
       ${body || `<p class="hint">지금 살 수 있는 것이 없습니다.</p>`}</details>`;
   }
@@ -1021,6 +1022,16 @@
     document.querySelectorAll("#liveOpts .sheet .cat input").forEach((b) => b.addEventListener("change", sheetTotal));
     sheetTotal();
   }
+  // 해마다 멈춤 스위치
+  const yearly = () => $("liveYearly").checked;
+  const stepUntil = () => (yearly() ? { until: "year" } : {});
+  const unitRule = () => (yearly() ? "1년에 1단위" : "갈림길마다 1단위");
+  const whenText = () => (yearly() ? "다음 해에" : "갈림길에서 고를 때 함께");
+  $("liveYearly").addEventListener("change", () => {
+    document.querySelectorAll(".when-focus").forEach((x) => (x.textContent = `(${whenText()} 적용)`));
+    document.querySelectorAll(".when-buy").forEach((x) => (x.textContent = `고른 것은 ${whenText()} 삽니다.`));
+    const u = $("liveUsage"); if (u) u.textContent = u.textContent.replace(/1년에 1단위|갈림길마다 1단위/, unitRule());
+  });
   function extras() {
     const body = {};
     const fs = $("liveFocus");
@@ -1100,9 +1111,9 @@
         if (live.data && live.data.decision) { openModal(live.data.decision); return; }
         while (run.paused && gen === run.gen) await wait(150);
         if (gen !== run.gen) return;
-        setStatus("다음 갈림길까지 살아 보는 중…");
+        setStatus(yearly() ? "" : "다음 갈림길까지 살아 보는 중…");
         let data;
-        try { data = await request({ token: live.token, ...extras() }); }
+        try { data = await request({ token: live.token, ...stepUntil(), ...extras() }); }
         catch (e) { liveError(e.message); pause(true); continue; }
         liveErr.hidden = true;
         setStatus("");
@@ -1152,7 +1163,7 @@
     const gen = run.gen;
     let data;
     try {
-      data = await request({ token: live.token, choose: key, ...extras() });
+      data = await request({ token: live.token, choose: key, ...stepUntil(), ...extras() });
     } catch (e) {
       btns.forEach((b) => (b.disabled = false));
       $("liveQMore").insertAdjacentHTML("beforeend", `<p class="error">${esc(e.message)}</p>`);
