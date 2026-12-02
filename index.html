@@ -92,6 +92,19 @@
   .age { font-weight: 700; color: var(--a); font-variant-numeric: tabular-nums; }
   .lines p { margin: 0 0 4px; }
   .src { display: block; color: var(--ink3); font-size: 0.8rem; margin-top: 2px; }
+  .player { position: sticky; top: 0; z-index: 2; }
+  .player .meta { color: var(--ink2); font-size: 0.9rem; margin: 0; }
+  .now { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
+  .now small { font-size: 0.95rem; font-weight: 600; color: var(--ink2); margin-left: 6px; }
+  .progress { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+  .progress div { height: 100%; width: 0; background: var(--a); transition: width 0.3s linear; }
+  .controls { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .controls button { padding: 8px 14px; font-size: 0.92rem; }
+  .controls .ghost { background: transparent; color: var(--a); border: 1px solid var(--a); }
+  .timeline li, .lines p { animation: rise 0.7s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .timeline li, .lines p { animation: none; } }
+  .end h2 { font-size: 1.2rem; }
 </style>
 </head>
 <body>
@@ -172,6 +185,15 @@
       <div>
         <label for="lifeSeed">시드 <span class="hint">(같은 삶 다시 보기)</span></label>
         <input id="lifeSeed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="비우면 새 삶">
+      </div>
+      <div>
+        <label for="lifeLength">삶의 길이 <span class="hint">(보는 시간)</span></label>
+        <select id="lifeLength">
+          <option value="180">약 3분</option>
+          <option value="600" selected>약 10분</option>
+          <option value="1800">약 30분</option>
+          <option value="0">바로 전부 보기</option>
+        </select>
       </div>
     </div>
     <div class="actions">
@@ -501,38 +523,125 @@
       ? `${cname(L.country)}에서 태어난 ${sexKo} ${L.name || ""}의 삶입니다.`
       : `${L.born_year ? L.born_year + "년 " : ""}${cname(L.country)}에서 태어난 ${sexKo} ${L.name || ""}은(는) ${L.age_at_death}세까지 살았습니다.`;
 
-    let html = `<section class="card who"><h2>${esc(L.name || "이름 없음")}</h2>
-      <p class="say" style="margin:0">${esc(summary)}</p>
-      <div class="facts">${facts.map(([k, v]) => `<div class="fact"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>`;
     const u = [];
     if (L.seed != null) u.push("시드 " + L.seed + " (넣으면 같은 삶이 다시 나옵니다)");
     if (usage) {
       if (usage.this_call != null) u.push("이번에 " + usage.this_call + " 단위");
       if (usage.used != null) u.push("이번 달 " + usage.used + (typeof usage.quota === "number" ? " / " + usage.quota : "") + " 단위 사용");
     }
-    if (u.length) html += `<p class="usage">${esc(u.join(" · "))}</p>`;
-    html += `</section>`;
+    const endCard = `<section class="card who end"><h2>${esc(alive ? "기록은 여기까지입니다" : "삶이 끝났습니다")}</h2>
+      <p class="say" style="margin:0">${esc(summary)}</p>
+      <div class="facts">${facts.map(([k, v]) => `<div class="fact"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>
+      ${u.length ? `<p class="usage">${esc(u.join(" · "))}</p>` : ""}</section>`;
+    const note = `<p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 이름도 그 나라의 이름 목록에서 뽑은 것으로, 실제 인물과 관계없습니다.</p>`;
 
     // 나이별로 묶은 기록
     const rec = Array.isArray(L.record) ? L.record : [];
     const byAge = [];
     rec.forEach((r) => {
       if (!Array.isArray(r) || typeof r[1] !== "string") return;
+      const age = Number(r[0]) || 0;
       const last = byAge[byAge.length - 1];
-      if (last && last.age === r[0]) last.lines.push(r);
-      else byAge.push({ age: r[0], lines: [r] });
+      if (last && last.age === age) last.lines.push(r);
+      else byAge.push({ age, lines: [r] });
     });
-    html += `<section class="card"><h2>한 해 한 해</h2>`;
-    if (!byAge.length) html += `<p class="say">해마다의 기록이 답에 없습니다.</p>`;
-    else {
-      html += `<ol class="timeline">` + byAge.map((g) => `<li><span class="age">${esc(g.age)}세</span><div class="lines">${
-        g.lines.map((r) => `<p>${esc(r[1])}${r[2] ? `<span class="src">${esc(r[2])}</span>` : ""}</p>`).join("")
-      }</div></li>`).join("") + `</ol>`;
+    const lastAge = byAge.length ? byAge[byAge.length - 1].age : 0;
+    const endAge = alive ? lastAge : Math.max(L.age_at_death, lastAge);
+
+    // 처음 보이는 것: 누가 어디서 태어났는지만 (어떻게 끝나는지는 끝에)
+    const meta = [L.born_year ? L.born_year + "년" : "", cname(L.country),
+      L.born_in_city === true ? "도시" : L.born_in_city === false ? "시골" : "", sexKo,
+      fam.family_fifth ? "집안 형편 " + ["가장 가난한 20%", "아래에서 두 번째", "가운데", "위에서 두 번째", "가장 넉넉한 20%"][fam.family_fifth - 1] : ""
+    ].filter(Boolean).join(" · ");
+
+    lifeOut.innerHTML = `<section class="card player">
+        <h2>${esc(L.name || "이름 없음")}</h2><p class="meta">${esc(meta)}</p>
+        <div class="now" id="pNow">0세</div>
+        <div class="progress"><div id="pBar"></div></div>
+        <div class="controls" id="pControls">
+          <button type="button" id="pPause">일시정지</button>
+          <button type="button" class="ghost" id="pSpeed">1배속</button>
+          <button type="button" class="ghost" id="pSkip">끝까지 보기</button>
+        </div>
+      </section>
+      <section class="card"><h2>한 해 한 해</h2>
+        ${byAge.length ? `<ol class="timeline" id="pList"></ol>` : `<p class="say">해마다의 기록이 답에 없습니다.</p>`}
+      </section>
+      <div id="pEnd"></div>`;
+
+    // 줄마다 나타날 때(나이 단위). 한 해 안에서 줄을 고르게 나눔
+    const queue = [];
+    byAge.forEach((g) => g.lines.forEach((r, i) => queue.push({ age: g.age, at: g.age + (i / g.lines.length) * 0.9, r })));
+
+    const playId = ++playSeq;
+    const total = Number($("lifeLength").value);
+    const perYear = total > 0 ? total / (endAge + 1) : 0; // 한 해에 걸리는 초
+    const speeds = [1, 2, 4, 8];
+    let speedIdx = 0, paused = false, t = 0, next = 0, last = null, curLi = null, curAge = null, done = false;
+    const list = $("pList"), nowEl = $("pNow"), bar = $("pBar");
+
+    function nearBottom() { return window.innerHeight + window.scrollY >= document.body.scrollHeight - 160; }
+    function show(item) {
+      if (!list) return;
+      if (item.age !== curAge) {
+        curAge = item.age;
+        curLi = document.createElement("li");
+        curLi.innerHTML = `<span class="age">${esc(item.age)}세</span><div class="lines"></div>`;
+        list.appendChild(curLi);
+      }
+      const p = document.createElement("p");
+      p.textContent = item.r[1];
+      if (item.r[2]) { const s = document.createElement("span"); s.className = "src"; s.textContent = item.r[2]; p.appendChild(s); }
+      curLi.querySelector(".lines").appendChild(p);
     }
-    html += `</section>`;
-    html += `<p class="note">1in8b Engine(1in8b.life)이 시뮬레이션한 삶이며, 실제 사람이 아닙니다. 이름도 그 나라의 이름 목록에서 뽑은 것으로, 실제 인물과 관계없습니다.</p>`;
-    lifeOut.innerHTML = html;
+    function paint() {
+      const age = Math.min(endAge, Math.floor(t));
+      nowEl.innerHTML = `${esc(age)}세${L.born_year ? `<small>${esc(L.born_year + age)}년</small>` : ""}`;
+      bar.style.width = Math.min(100, (t / (endAge + 1)) * 100) + "%";
+    }
+    function finish() {
+      done = true;
+      while (next < queue.length) show(queue[next++]);
+      t = endAge + 1; paint();
+      $("pControls").hidden = true;
+      $("pEnd").innerHTML = endCard + note;
+      $("pEnd").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function frame(ts) {
+      if (playId !== playSeq || done) return;
+      if (last == null) last = ts;
+      const dt = Math.min(0.25, (ts - last) / 1000); // 화면을 떠났다 오면 한꺼번에 건너뛰지 않음
+      last = ts;
+      if (!paused) {
+        t += dt * speeds[speedIdx] / perYear;
+        const follow = nearBottom();
+        let added = false;
+        while (next < queue.length && queue[next].at <= t) { show(queue[next++]); added = true; }
+        if (added && follow) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+        paint();
+        if (t >= endAge + 0.95 && next >= queue.length) return finish();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    $("pPause").addEventListener("click", () => {
+      paused = !paused;
+      $("pPause").textContent = paused ? "이어 보기" : "일시정지";
+    });
+    $("pSpeed").addEventListener("click", () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      $("pSpeed").textContent = speeds[speedIdx] + "배속";
+    });
+    $("pSkip").addEventListener("click", finish);
+
+    if (perYear === 0) finish();
+    else {
+      paint();
+      lifeOut.querySelector(".player").scrollIntoView({ behavior: "smooth", block: "start" });
+      requestAnimationFrame(frame);
+    }
   }
+  let playSeq = 0;
 })();
 </script>
 </body>
